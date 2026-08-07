@@ -33,7 +33,7 @@ export function ResizablePanel({
   children,
 }: Props): React.JSX.Element {
   const [width, setWidth] = useState(defaultWidth);
-  const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const dragRef = useRef<{ startX: number; startWidth: number; next?: number } | null>(null);
   const rafRef = useRef<number | null>(null);
 
   function onPointerDown(e: React.PointerEvent): void {
@@ -46,10 +46,12 @@ export function ResizablePanel({
     if (!dragRef.current) return;
     const delta = side === "left" ? e.clientX - dragRef.current.startX : dragRef.current.startX - e.clientX;
     const next = Math.max(minWidth, Math.min(maxWidth, dragRef.current.startWidth + delta));
+    // rAF-throttled: always store the latest target, apply once per frame.
+    dragRef.current.next = next;
     if (rafRef.current !== null) return;
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = null;
-      setWidth(next);
+      if (dragRef.current) setWidth(dragRef.current.next ?? width);
     });
   }
 

@@ -110,7 +110,7 @@ export function RightPanel({ tabs, activeTab, onActivate, onClose, onAddSurface 
   const active = tabs.find((t) => t.id === activeTab) ?? tabs[0];
 
   return (
-    <aside className="flex w-[440px] shrink-0 flex-col border-l border-ink-700 bg-ink-900">
+    <aside className="flex w-full shrink-0 flex-col border-l border-ink-700 bg-ink-900">
       {/* Tab bar */}
       <div className="flex items-center border-b border-ink-700 bg-ink-950">
         {tabs.map((t) => (

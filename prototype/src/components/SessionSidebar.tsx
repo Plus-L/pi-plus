@@ -34,7 +34,7 @@ export function SessionSidebar({ activeId, onSelect, onNewSession, onOpenSetting
   }
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-ink-700 bg-ink-900">
+    <aside className="flex h-full w-full shrink-0 flex-col border-r border-ink-700 bg-ink-900">
       {/* Brand + new session */}
       <div className="flex items-center justify-between px-4 pt-4 pb-3">
         <div className="flex items-center gap-2">
