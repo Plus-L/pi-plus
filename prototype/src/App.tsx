@@ -65,11 +65,6 @@ export default function App(): React.JSX.Element {
               {/* Header */}
               <header className="relative z-10 flex items-center gap-3 border-b border-neutral-800 bg-[#0f1115] px-4 py-2">
                 <span className="truncate text-[13px] font-medium text-neutral-200">{active.title}</span>
-                <div className="ml-auto flex items-center gap-2">
-                  <div className="flex items-center gap-1.5 rounded-md border border-neutral-800 bg-neutral-900/50 px-2 py-1">
-                    <span className="font-mono text-[11px] text-neutral-400">{model}</span>
-                  </div>
-                </div>
               </header>
 
               {/* Message stream */}

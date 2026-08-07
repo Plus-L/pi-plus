@@ -1,78 +1,107 @@
-import { IconSettings, IconChevronDown, IconPlugConnected } from "@tabler/icons-react";
+import { useState, useRef, useEffect } from "react";
+import {
+  IconSettings,
+  IconChevronDown,
+  IconPlugConnected,
+  IconBrain,
+  IconCircleCheck,
+} from "@tabler/icons-react";
 
 interface Props {
   model: string;
   onModelChange: (m: string) => void;
   models: string[];
-  contextUsed: number; // 0-100
+  contextUsed: number;
   onOpenSettings: () => void;
 }
 
 /**
- * Bottom status bar (t3code/hermes don't have a dedicated one, but the user
- * asked for a bottom bar to carry content). Holds: engine status, model
- * picker, context-window meter, settings entry.
+ * Bottom status bar — hermes StatusbarControls pattern: a slim 20px bar,
+ * left cluster + right cluster, text-secondary 11px items, hover states.
+ * Not a chunky toolbar: items are quiet until hovered.
  */
 export function StatusBar({ model, onModelChange, models, contextUsed, onOpenSettings }: Props): React.JSX.Element {
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const over90 = contextUsed > 90;
 
+  useEffect(() => {
+    if (!modelMenuOpen) return;
+    const onClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setModelMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [modelMenuOpen]);
+
   return (
-    <footer className="flex h-9 shrink-0 items-center gap-3 border-t border-neutral-800 bg-[#0f1115] px-3">
-      {/* Engine status */}
-      <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
-        <IconPlugConnected size={13} className="text-emerald-400" />
-        <span className="hidden sm:inline">pi engine</span>
-        <span className="text-emerald-400">connected</span>
-      </div>
-
-      <div className="mx-1 h-4 w-px bg-neutral-800" />
-
-      {/* Context window usage */}
-      <div className="flex items-center gap-2">
-        <span className="hidden text-[11px] text-neutral-500 lg:inline">context</span>
-        <div className="h-1 w-24 overflow-hidden rounded-full bg-neutral-800">
-          <div
-            className={`h-full rounded-full transition-all ${over90 ? "bg-red-500/80" : "bg-emerald-500/80"}`}
-            style={{ width: `${contextUsed}%` }}
-          />
+    <footer className="flex h-5 shrink-0 items-stretch justify-between gap-2 border-t border-neutral-800 bg-[#0f1115] px-1.5 text-[11px] text-neutral-500 select-none">
+      {/* Left cluster */}
+      <div className="flex min-w-0 items-stretch gap-0.5">
+        <div className="flex items-center gap-1 px-1.5 text-neutral-500">
+          <IconPlugConnected size={11} className="text-emerald-400" />
+          <span className="hidden sm:inline">engine</span>
+          <span className="text-emerald-400">✓</span>
         </div>
-        <span className={`font-mono text-[11px] ${over90 ? "text-red-400" : "text-neutral-400"}`}>
-          {Math.round(contextUsed)}%
-        </span>
+        <div className="flex items-center gap-1.5 px-1.5">
+          <span className="hidden text-neutral-600 md:inline">context</span>
+          <div className="h-[3px] w-16 overflow-hidden rounded-full bg-neutral-800">
+            <div
+              className={`h-full rounded-full transition-all ${over90 ? "bg-red-500/80" : "bg-emerald-500/80"}`}
+              style={{ width: `${contextUsed}%` }}
+            />
+          </div>
+          <span className={`font-mono ${over90 ? "text-red-400" : "text-neutral-500"}`}>{Math.round(contextUsed)}%</span>
+        </div>
       </div>
 
-      {/* Model picker */}
-      <div className="flex items-center gap-1">
-        <span className="hidden text-[11px] text-neutral-500 md:inline">model</span>
-        <div className="relative">
-          <select
-            value={model}
-            onChange={(e) => onModelChange(e.target.value)}
-            className="appearance-none rounded-md border border-neutral-800 bg-[#0f1115] py-1 pr-6 pl-2 text-[11px] text-neutral-300 outline-none transition-colors hover:border-neutral-600 focus:border-neutral-500"
+      {/* Right cluster */}
+      <div className="flex min-w-0 items-stretch gap-0.5">
+        {/* Model picker as a quiet dropdown menu (hermes menu-item style) */}
+        <div ref={menuRef} className="relative">
+          <button
+            onClick={() => setModelMenuOpen((v) => !v)}
+            className="flex h-full items-center gap-1 px-1.5 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
+            title="Model"
           >
-            {models.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-          <IconChevronDown
-            size={12}
-            className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-neutral-500"
-          />
+            <IconBrain size={11} />
+            <span className="max-w-[130px] truncate font-mono">{model}</span>
+            <IconChevronDown size={10} className={modelMenuOpen ? "rotate-180" : ""} />
+          </button>
+          {modelMenuOpen && (
+            <div className="absolute right-0 bottom-full z-50 mb-1 w-56 overflow-hidden rounded-lg border border-neutral-800 bg-[#12151b] py-1 shadow-2xl">
+              <div className="px-3 pt-1.5 pb-1 text-[10px] font-medium tracking-widest text-neutral-600 uppercase">
+                Model
+              </div>
+              {models.map((m) => (
+                <button
+                  key={m}
+                  onClick={() => {
+                    onModelChange(m);
+                    setModelMenuOpen(false);
+                  }}
+                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] transition-colors hover:bg-neutral-800 ${
+                    m === model ? "text-neutral-100" : "text-neutral-400"
+                  }`}
+                >
+                  <IconCircleCheck size={12} className={m === model ? "text-emerald-400" : "text-transparent"} />
+                  <span className="truncate font-mono">{m}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+
+        {/* Settings */}
+        <button
+          onClick={onOpenSettings}
+          className="flex h-full items-center gap-1 px-1.5 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
+          title="Settings"
+        >
+          <IconSettings size={11} />
+          <span className="hidden sm:inline">Settings</span>
+        </button>
       </div>
-
-      <div className="flex-1" />
-
-      {/* Settings entry */}
-      <button
-        onClick={onOpenSettings}
-        className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
-      >
-        <IconSettings size={13} />
-        <span className="hidden sm:inline">Settings</span>
-      </button>
     </footer>
   );
 }

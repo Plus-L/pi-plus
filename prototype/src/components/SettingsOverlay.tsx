@@ -8,22 +8,36 @@ import {
   IconKeyboard,
   IconInfoCircle,
   IconPlugConnected,
+  IconGitBranch,
+  IconArchive,
+  IconSearch,
 } from "@tabler/icons-react";
 
 interface Props {
   onClose: () => void;
 }
 
-type SectionId = "general" | "appearance" | "models" | "sessions" | "keybindings" | "providers" | "about";
+type SectionId =
+  | "general"
+  | "appearance"
+  | "models"
+  | "providers"
+  | "source-control"
+  | "connections"
+  | "archived"
+  | "keybindings"
+  | "about";
 
-const SECTIONS: { id: SectionId; label: string; icon: React.JSX.Element; group: string }[] = [
-  { id: "general", label: "General", icon: <IconSettings size={14} />, group: "App" },
-  { id: "appearance", label: "Appearance", icon: <IconPalette size={14} />, group: "App" },
-  { id: "models", label: "Models", icon: <IconBrain size={14} />, group: "App" },
-  { id: "providers", label: "Providers", icon: <IconPlugConnected size={14} />, group: "App" },
-  { id: "sessions", label: "Sessions", icon: <IconStack2 size={14} />, group: "Workspace" },
-  { id: "keybindings", label: "Keybindings", icon: <IconKeyboard size={14} />, group: "Workspace" },
-  { id: "about", label: "About", icon: <IconInfoCircle size={14} />, group: "Workspace" },
+const SECTIONS: { id: SectionId; label: string; icon: React.JSX.Element; group: string; keywords: string }[] = [
+  { id: "general", label: "General", icon: <IconSettings size={14} />, group: "App", keywords: "basic startup cwd directory" },
+  { id: "appearance", label: "Appearance", icon: <IconPalette size={14} />, group: "App", keywords: "theme dark light density font" },
+  { id: "models", label: "Models", icon: <IconBrain size={14} />, group: "App", keywords: "llm model default compaction retry" },
+  { id: "providers", label: "Providers", icon: <IconPlugConnected size={14} />, group: "App", keywords: "api key provider deepseek zai" },
+  { id: "source-control", label: "Source Control", icon: <IconGitBranch size={14} />, group: "Workspace", keywords: "git commit branch diff" },
+  { id: "connections", label: "Connections", icon: <IconPlugConnected size={14} />, group: "Workspace", keywords: "ssh remote server" },
+  { id: "archived", label: "Archived", icon: <IconArchive size={14} />, group: "Workspace", keywords: "old sessions history" },
+  { id: "keybindings", label: "Keybindings", icon: <IconKeyboard size={14} />, group: "Workspace", keywords: "shortcuts keys hotkeys" },
+  { id: "about", label: "About", icon: <IconInfoCircle size={14} />, group: "Workspace", keywords: "version info" },
 ];
 
 function SectionContent({ id }: { id: SectionId }): React.JSX.Element {
@@ -116,7 +130,7 @@ function SectionContent({ id }: { id: SectionId }): React.JSX.Element {
           ))}
         </div>
       );
-    case "sessions":
+    case "archived":
       return (
         <div>
           <div className={row}>
@@ -156,6 +170,38 @@ function SectionContent({ id }: { id: SectionId }): React.JSX.Element {
               </span>
             </div>
           ))}
+        </div>
+      );
+    case "source-control":
+      return (
+        <div>
+          <div className={row}>
+            <div>
+              <div className={label}>Default branch</div>
+              <div className={desc}>Branches the agent creates work from</div>
+            </div>
+            <select className="rounded-md border border-neutral-800 bg-[#0f1115] px-2 py-1 text-[12px] text-neutral-200 outline-none">
+              <option>main</option>
+              <option>dev</option>
+            </select>
+          </div>
+          <div className={row}>
+            <div>
+              <div className={label}>Show diffs inline</div>
+              <div className={desc}>Render file changes in the message stream</div>
+            </div>
+            <input type="checkbox" defaultChecked className="h-4 w-4 accent-neutral-200" />
+          </div>
+        </div>
+      );
+    case "connections":
+      return (
+        <div className={row}>
+          <div>
+            <div className={label}>Remote connections</div>
+            <div className={desc}>SSH / remote agent servers</div>
+          </div>
+          <span className="text-[11px] text-neutral-500">none configured</span>
         </div>
       );
     case "about":
@@ -201,13 +247,18 @@ function SectionContent({ id }: { id: SectionId }): React.JSX.Element {
  */
 export function SettingsOverlay({ onClose }: Props): React.JSX.Element {
   const [active, setActive] = useState<SectionId>("general");
+  const [query, setQuery] = useState("");
   const groups = ["App", "Workspace"];
+
+  const q = query.trim().toLowerCase();
+  const visible = SECTIONS.filter((s) => !q || s.label.toLowerCase().includes(q) || s.keywords.includes(q));
+  const activeSection = SECTIONS.find((s) => s.id === active) ?? SECTIONS[0]!;
 
   return (
     <div className="fixed inset-0 z-50 flex bg-black/60 backdrop-blur-sm">
       <div className="m-auto flex h-[80%] w-[85%] max-w-[900px] overflow-hidden rounded-xl border border-neutral-800 bg-[#0f1115] shadow-2xl">
-        {/* Left nav */}
-        <aside className="flex w-52 shrink-0 flex-col border-r border-neutral-800 bg-[#0d0f13]">
+        {/* Left nav (t3code SettingsSidebarNav: search + grouped items) */}
+        <aside className="flex w-56 shrink-0 flex-col border-r border-neutral-800 bg-[#0d0f13]">
           <div className="flex items-center justify-between px-4 py-3">
             <span className="text-[13px] font-medium text-neutral-200">Settings</span>
             <button
@@ -217,39 +268,61 @@ export function SettingsOverlay({ onClose }: Props): React.JSX.Element {
               <IconX size={14} />
             </button>
           </div>
+          {/* Search (t3code settingsSearch) */}
+          <div className="px-3 pb-2">
+            <div className="flex items-center gap-1.5 rounded-md border border-neutral-800 bg-[#0f1115] px-2 py-1 focus-within:border-neutral-600">
+              <IconSearch size={12} className="shrink-0 text-neutral-600" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search settings…"
+                className="w-full bg-transparent text-[12px] text-neutral-200 outline-none placeholder:text-neutral-600"
+              />
+            </div>
+          </div>
           <div className="flex-1 overflow-y-auto px-2 pb-4">
-            {groups.map((g) => (
-              <div key={g}>
-                <div className="px-2 pt-3 pb-1 text-[10px] font-medium tracking-widest text-neutral-500 uppercase">
-                  {g}
+            {groups.map((g) => {
+              const items = visible.filter((s) => s.group === g);
+              if (items.length === 0) return null;
+              return (
+                <div key={g}>
+                  <div className="px-2 pt-3 pb-1 text-[10px] font-medium tracking-widest text-neutral-600 uppercase">
+                    {g}
+                  </div>
+                  {items.map((s) => (
+                    <button
+                      key={s.id}
+                      onClick={() => setActive(s.id)}
+                      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors ${
+                        active === s.id
+                          ? "bg-neutral-800 text-neutral-100"
+                          : "text-neutral-400 hover:bg-neutral-800/40 hover:text-neutral-200"
+                      }`}
+                    >
+                      <span className={active === s.id ? "text-emerald-400" : "text-neutral-600"}>{s.icon}</span>
+                      {s.label}
+                    </button>
+                  ))}
                 </div>
-                {SECTIONS.filter((s) => s.group === g).map((s) => (
-                  <button
-                    key={s.id}
-                    onClick={() => setActive(s.id)}
-                    className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors ${
-                      active === s.id
-                        ? "bg-neutral-800 text-neutral-100"
-                        : "text-neutral-400 hover:bg-neutral-800/40 hover:text-neutral-200"
-                    }`}
-                  >
-                    <span className={active === s.id ? "text-emerald-400" : "text-neutral-500"}>{s.icon}</span>
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-            ))}
+              );
+            })}
+            {visible.length === 0 && (
+              <div className="px-2 pt-4 text-[12px] text-neutral-600">No results for “{query}”</div>
+            )}
           </div>
         </aside>
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto">
-          <div className="px-6 pt-4 pb-2">
-            <h2 className="text-[15px] font-medium text-neutral-100">
-              {SECTIONS.find((s) => s.id === active)?.label}
-            </h2>
+          <div className="flex items-center justify-between px-6 pt-4 pb-2">
+            <h2 className="text-[15px] font-medium text-neutral-100">{activeSection.label}</h2>
+            {active === "general" && (
+              <button className="flex items-center gap-1 text-[11px] text-neutral-500 transition-colors hover:text-neutral-200">
+                <IconArchive size={11} /> Restore defaults
+              </button>
+            )}
           </div>
-          <SectionContent id={active} />
+          <SectionContent id={activeSection.id} />
         </div>
       </div>
     </div>
