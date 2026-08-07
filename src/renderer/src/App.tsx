@@ -4,10 +4,18 @@ import { applyTranscriptEvent, createTranscriptState, type TranscriptState } fro
 import { MessageBlock } from "./components/MessageBlock";
 import { ToolCard } from "./components/ToolCard";
 
-const DEFAULT_CWD = process.env.HOME ?? "~";
+const CWD_KEY = "pi-desk:cwd";
+
+function loadCwd(): string {
+  try {
+    return localStorage.getItem(CWD_KEY) ?? process.env.HOME ?? "~";
+  } catch {
+    return process.env.HOME ?? "~";
+  }
+}
 
 export default function App(): React.JSX.Element {
-  const [cwd, setCwd] = useState<string>(DEFAULT_CWD);
+  const [cwd, setCwd] = useState<string>(() => loadCwd());
   const [started, setStarted] = useState(false);
   const [input, setInput] = useState("");
   const [transcript, setTranscript] = useState<TranscriptState>(() => createTranscriptState());
@@ -60,7 +68,14 @@ export default function App(): React.JSX.Element {
         <input
           className="flex-1 rounded bg-[#161b22] px-2 py-1 text-xs text-[#8b949e] outline-none"
           value={cwd}
-          onChange={(e) => setCwd(e.target.value)}
+          onChange={(e) => {
+            setCwd(e.target.value);
+            try {
+              localStorage.setItem(CWD_KEY, e.target.value);
+            } catch {
+              /* ignore */
+            }
+          }}
           title="Working directory"
           readOnly={started}
         />
