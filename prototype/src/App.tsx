@@ -1,7 +1,5 @@
 import { useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import {
-  IconLayoutSidebarLeftExpand,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarRightExpand,
   IconLayoutSidebarRightCollapse,
@@ -28,13 +26,9 @@ import { ModelPicker } from "./components/ModelPicker";
 import { OpenMenu } from "./components/OpenMenu";
 import { ResizablePanel } from "./components/ResizablePanel";
 
-interface OpenTab {
-  sessionId: string;
-}
-
 export default function App(): React.JSX.Element {
   // Tabs: multiple sessions can be open at once (t3code thread-tab concept).
-  const [tabs, setTabs] = useState<OpenTab[]>([]);
+  const [tabs, setTabs] = useState<{ sessionId: string }[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
 
   const [model, setModel] = useState(MOCK_MODELS[0].id);
@@ -42,11 +36,13 @@ export default function App(): React.JSX.Element {
   const [contextUsed, setContextUsed] = useState(43);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
 
-  const [rightTabs, setRightTabs] = useState<{ id: string; kind: "diff" | "terminal" | "files" | "browser"; path?: string }[]>([]);
+  const [rightTabs, setRightTabs] = useState<
+    { id: string; kind: "diff" | "terminal" | "files" | "browser"; path?: string }[]
+  >([]);
   const [activeRightTab, setActiveRightTab] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // Collapsible sidebars (top collapse buttons)
+  // Collapsible sidebars
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
 
@@ -55,7 +51,6 @@ export default function App(): React.JSX.Element {
     : undefined;
 
   function openSession(s: MockSession): void {
-    // If already open, just activate.
     if (tabs.some((t) => t.sessionId === s.id)) {
       setActiveTabId(s.id);
       return;
@@ -100,233 +95,167 @@ export default function App(): React.JSX.Element {
     setRightCollapsed(false);
   }
 
+  const activeCwd =
+    MOCK_PROJECTS.find((p) => p.sessions.some((s) => s.id === activeTabId))?.cwd ?? "D:\\WorkSpace\\Project\\demo";
+
   return (
     <div className="flex h-full flex-col bg-ink-950 text-ink-200">
       <div className="flex min-h-0 flex-1">
         {/* Left sidebar (collapsible + drag-resizable) */}
-        <AnimatePresence initial={false}>
-          {leftCollapsed ? (
-            <motion.div
-              key="rail-left"
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 36, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="flex shrink-0 flex-col items-center overflow-hidden border-r border-ink-700 bg-ink-900 py-2"
-            >
-              <button
-                onClick={() => setLeftCollapsed(false)}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
-                title="Expand sidebar"
-                aria-pressed={false}
-              >
-                <IconLayoutSidebarLeftExpand size={14} />
-              </button>
-              <div className="mt-1 h-px w-4 bg-ink-700" />
-              <span className="mt-1 text-[9px] tracking-widest text-ink-700 uppercase" style={{ writingMode: "vertical-rl" }}>
-                Sessions
-              </span>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="panel-left"
-              initial={{ width: 0 }}
-              animate={{ width: "auto" }}
-              exit={{ width: 0 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="shrink-0"
-            >
-              <ResizablePanel
-                side="left"
-                collapsed={false}
-                defaultWidth={256}
-                minWidth={200}
-                maxWidth={380}
-                onCollapse={() => setLeftCollapsed(true)}
-              >
-                <SessionSidebar
-                  activeId={activeTabId ?? ""}
-                  onSelect={openSession}
-                  onNewSession={() => openSession(MOCK_SESSIONS[0]!)}
-                  onOpenSettings={() => setSettingsOpen(true)}
-                />
-              </ResizablePanel>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <ResizablePanel
+          side="left"
+          collapsed={leftCollapsed}
+          onToggle={() => setLeftCollapsed((v) => !v)}
+          defaultWidth={256}
+          minWidth={200}
+          maxWidth={380}
+          railLabel="Sessions"
+        >
+          <SessionSidebar
+            activeId={activeTabId ?? ""}
+            onSelect={openSession}
+            onNewSession={() => openSession(MOCK_SESSIONS[0]!)}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        </ResizablePanel>
 
-        {/* Center: header + tabs + message stream */}
+        {/* Center: header (with tabs) + message stream */}
         <main className="relative flex min-w-0 flex-1 flex-col">
-          {/* Header (t3code ChatHeader): title left, actions right */}
-          <header className="flex h-9 shrink-0 items-center gap-2 border-b border-ink-700 bg-ink-900 px-2">
-            {/* Sidebar toggle (t3code SidebarTrigger) */}
-            <button
-              onClick={() => setLeftCollapsed((v) => !v)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
-              title={leftCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              aria-pressed={!leftCollapsed}
-            >
-              {leftCollapsed ? <IconLayoutSidebarLeftExpand size={15} /> : <IconLayoutSidebarLeftCollapse size={15} />}
-            </button>
-
-            {/* Session title (t3code: title button with menu chevron) */}
-            {activeSession && (
-              <div className="flex min-w-0 items-center gap-1">
-                <button
-                  className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 transition-colors hover:bg-ink-700"
-                  title="Thread actions"
-                >
-                  <span className="truncate text-[13px] font-medium text-ink-100">{activeSession.title}</span>
-                  <IconChevronDown size={12} className="shrink-0 text-ink-500" />
-                </button>
-              </div>
+          {/* Header: sidebar toggle + tabs + right actions (t3code ChatHeader) */}
+          <header className="flex h-9 shrink-0 items-center gap-1 border-b border-ink-700 bg-ink-900 px-1.5">
+            {/* Left sidebar toggle */}
+            {!leftCollapsed && (
+              <button
+                onClick={() => setLeftCollapsed(true)}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
+                title="Collapse sidebar"
+              >
+                <IconLayoutSidebarLeftCollapse size={15} />
+              </button>
             )}
 
-            {/* Middle spacer */}
-            <div className="flex-1" />
+            {/* Session tabs — live in the top bar (t3code thread tabs) */}
+            <div className="flex min-w-0 flex-1 items-center overflow-x-auto">
+              {tabs.length === 0 && (
+                <span className="px-2 text-[11px] text-ink-600">No open sessions</span>
+              )}
+              {tabs.map((t) => {
+                const s = MOCK_SESSIONS.find((x) => x.id === t.sessionId);
+                return (
+                  <div
+                    key={t.sessionId}
+                    onClick={() => setActiveTabId(t.sessionId)}
+                    className={`group flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-[12px] transition-colors ${
+                      t.sessionId === activeTabId
+                        ? "bg-ink-800 text-ink-100"
+                        : "text-ink-500 hover:bg-ink-800/50 hover:text-ink-300"
+                    }`}
+                  >
+                    <span className="max-w-[140px] truncate">{s?.title ?? t.sessionId}</span>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeTab(t.sessionId);
+                      }}
+                      className="rounded p-0.5 text-ink-600 opacity-0 transition-opacity group-hover:opacity-100 hover:text-ink-200"
+                    >
+                      <IconX size={11} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
 
-            {/* Right actions (t3code header-actions) */}
-            <div className="flex shrink-0 items-center gap-1">
+            {/* Right actions */}
+            <div className="flex shrink-0 items-center gap-0.5">
               {/* Git branch badge */}
               {activeSession && (
                 <button
-                  className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-mono text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
+                  className="flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-mono text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
                   title="Git actions"
                 >
                   <IconGitBranch size={13} />
-                  <span>main</span>
+                  <span className="hidden sm:inline">main</span>
                   <IconChevronDown size={11} className="text-ink-600" />
                 </button>
               )}
-              {/* Open picker (t3code OpenInPicker) */}
-              <OpenMenu
-                cwd={
-                  MOCK_PROJECTS.find((p) => p.sessions.some((s) => s.id === activeTabId))?.cwd ??
-                  "D:\\WorkSpace\\Project\\demo"
-                }
-              />
-              {/* Model badge — opens the picker */}
+              {/* Open picker */}
+              <OpenMenu cwd={activeCwd} />
+              {/* Model badge */}
               <button
                 onClick={() => setModelPickerOpen(true)}
-                className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-mono text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
+                className="flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-mono text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
                 title="Select model"
               >
                 <IconBrain size={13} />
-                <span className="max-w-[120px] truncate">{model}</span>
+                <span className="hidden max-w-[120px] truncate md:inline">{model}</span>
               </button>
               {/* Right panel toggle */}
               <button
                 onClick={() => setRightCollapsed((v) => !v)}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
                 title={rightCollapsed ? "Expand right panel" : "Collapse right panel"}
-                aria-pressed={!rightCollapsed}
               >
-                {rightCollapsed ? <IconLayoutSidebarRightExpand size={15} /> : <IconLayoutSidebarRightCollapse size={15} />}
+                {rightCollapsed ? (
+                  <IconLayoutSidebarRightExpand size={15} />
+                ) : (
+                  <IconLayoutSidebarRightCollapse size={15} />
+                )}
               </button>
             </div>
           </header>
 
-          {/* Tab row (separate from header, t3code thread tabs) */}
-          <div className="flex items-center border-b border-ink-700 bg-ink-950">
-            {tabs.length === 0 && (
-              <div className="px-3 py-1.5 text-[11px] text-ink-600">No open sessions</div>
-            )}
-            {tabs.map((t) => {
-              const s = MOCK_SESSIONS.find((x) => x.id === t.sessionId);
-              return (
-                <div
-                  key={t.sessionId}
-                  onClick={() => setActiveTabId(t.sessionId)}
-                  className={`group flex cursor-pointer items-center gap-1.5 border-r border-ink-700 px-3 py-1.5 text-[12px] transition-colors ${
-                    t.sessionId === activeTabId ? "bg-ink-900 text-ink-100" : "text-ink-500 hover:bg-ink-800/50 hover:text-ink-300"
-                  }`}
-                >
-                  <span className="max-w-[140px] truncate">{s?.title ?? t.sessionId}</span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      closeTab(t.sessionId);
-                    }}
-                    className="rounded p-0.5 text-ink-600 opacity-0 transition-opacity group-hover:opacity-100 hover:text-ink-200"
-                  >
-                    <IconX size={11} />
-                  </button>
-                </div>
-              );
-            })}
-            <div className="flex-1" />
-          </div>
-
           {/* Content: active session or home */}
           {activeSession ? (
-            <motion.div
-              key={activeSession.id}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.2 }}
-              className="relative flex min-h-0 flex-1 flex-col"
-            >
-                <div className="flex-1 overflow-y-auto pb-32">
-                  <div className="mx-auto max-w-[760px] px-4 py-6">
-                    {activeSession.messages.map((m) => (
-                      <MessageRow key={m.id} message={m} onOpenDiff={openDiff} />
-                    ))}
-                  </div>
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              <div className="flex-1 overflow-y-auto pb-32">
+                <div className="mx-auto max-w-[760px] px-4 py-6">
+                  {activeSession.messages.map((m) => (
+                    <MessageRow key={m.id} message={m} onOpenDiff={openDiff} />
+                  ))}
                 </div>
+              </div>
 
-                {/* scroll-to-end pill */}
-                <div className="pointer-events-none absolute inset-x-0 bottom-24 z-20 flex justify-center">
-                  <button
-                    className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-ink-700 bg-ink-900/90 px-3 py-1.5 text-[11px] text-ink-400 shadow-lg transition-colors hover:border-ink-600 hover:text-ink-200"
-                    onClick={() => document.querySelector(".overflow-y-auto")?.scrollTo({ top: 999999, behavior: "smooth" })}
-                  >
-                    <span>↓</span> Scroll to end
-                  </button>
-                </div>
+              {/* scroll-to-end pill */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-24 z-20 flex justify-center">
+                <button
+                  className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-ink-700 bg-ink-900/90 px-3 py-1.5 text-[11px] text-ink-400 shadow-lg transition-colors hover:border-ink-600 hover:text-ink-200"
+                  onClick={() =>
+                    document.querySelector(".overflow-y-auto")?.scrollTo({ top: 999999, behavior: "smooth" })
+                  }
+                >
+                  <span>↓</span> Scroll to end
+                </button>
+              </div>
 
-                {/* Overlay composer */}
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-                  <Composer
-                    model={model}
-                    onOpenModelPicker={() => setModelPickerOpen(true)}
-                  />
-                </div>
-              </motion.div>
+              {/* Overlay composer */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
+                <Composer model={model} onOpenModelPicker={() => setModelPickerOpen(true)} />
+              </div>
+            </div>
           ) : (
             <HomePage onNewSession={startSession} />
           )}
         </main>
 
         {/* Right panel (collapsible + drag-resizable; empty state shows browser/terminal bars) */}
-        <AnimatePresence initial={false}>
-          {!rightCollapsed && (
-            <motion.div
-              key="panel-right"
-              initial={{ width: 0 }}
-              animate={{ width: "auto" }}
-              exit={{ width: 0 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="shrink-0"
-            >
-              <ResizablePanel
-                side="right"
-                collapsed={false}
-                defaultWidth={440}
-                minWidth={300}
-                maxWidth={640}
-                onCollapse={() => setRightCollapsed(true)}
-              >
-                <RightPanel
-                  tabs={rightTabs}
-                  activeTab={activeRightTab}
-                  onActivate={setActiveRightTab}
-                  onClose={closeRightTab}
-                  onAddSurface={addRightSurface}
-                />
-              </ResizablePanel>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <ResizablePanel
+          side="right"
+          collapsed={rightCollapsed}
+          onToggle={() => setRightCollapsed((v) => !v)}
+          defaultWidth={440}
+          minWidth={300}
+          maxWidth={640}
+          railLabel="Panel"
+        >
+          <RightPanel
+            tabs={rightTabs}
+            activeTab={activeRightTab}
+            onActivate={setActiveRightTab}
+            onClose={closeRightTab}
+            onAddSurface={addRightSurface}
+          />
+        </ResizablePanel>
       </div>
 
       {/* Bottom status bar */}
