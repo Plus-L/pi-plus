@@ -12,11 +12,11 @@ interface Props {
 export function ChangedFilesCard({ files, onOpen }: Props): React.JSX.Element {
   if (files.length === 0) return <></>;
   return (
-    <div className="mb-2 overflow-hidden rounded-lg border border-neutral-800/70">
-      <div className="flex items-center gap-2 bg-neutral-900/40 px-3 py-2">
-        <IconFileDiff size={14} className="text-neutral-400" />
-        <span className="text-[12px] font-medium text-neutral-300">Changed files</span>
-        <span className="ml-auto text-[11px] text-neutral-500">
+    <div className="mb-2 overflow-hidden rounded-lg border border-ink-700/70">
+      <div className="flex items-center gap-2 bg-ink-800/40 px-3 py-2">
+        <IconFileDiff size={14} className="text-ink-400" />
+        <span className="text-[12px] font-medium text-ink-300">Changed files</span>
+        <span className="ml-auto text-[11px] text-ink-500">
           {files.length} file{files.length > 1 ? "s" : ""}
         </span>
       </div>
@@ -24,12 +24,12 @@ export function ChangedFilesCard({ files, onOpen }: Props): React.JSX.Element {
         <button
           key={f.path}
           onClick={() => onOpen(f.path)}
-          className="group flex w-full items-center gap-2 border-t border-neutral-800/70 px-3 py-1.5 text-left transition-colors hover:bg-neutral-800/30"
+          className="group flex w-full items-center gap-2 border-t border-ink-700/70 px-3 py-1.5 text-left transition-colors hover:bg-ink-700/30"
         >
-          <IconChevronRight size={12} className="text-neutral-600 transition-transform group-hover:translate-x-0.5" />
-          <span className="truncate font-mono text-[12px] text-neutral-300">{f.path}</span>
+          <IconChevronRight size={12} className="text-ink-600 transition-transform group-hover:translate-x-0.5" />
+          <span className="truncate font-mono text-[12px] text-ink-300">{f.path}</span>
           <span className="ml-auto flex shrink-0 gap-2 font-mono text-[11px]">
-            <span className="text-emerald-400">+{f.additions}</span>
+            <span className="text-accent-400">+{f.additions}</span>
             <span className="text-red-400">−{f.deletions}</span>
           </span>
         </button>

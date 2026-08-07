@@ -95,7 +95,7 @@ export default function App(): React.JSX.Element {
   }
 
   return (
-    <div className="flex h-full flex-col bg-[#0d0f13] text-neutral-200">
+    <div className="flex h-full flex-col bg-ink-950 text-ink-200">
       <div className="flex min-h-0 flex-1">
         {/* Left sidebar (collapsible) */}
         {!leftCollapsed && (
@@ -107,17 +107,17 @@ export default function App(): React.JSX.Element {
           />
         )}
         {leftCollapsed && (
-          <div className="flex w-9 shrink-0 flex-col items-center border-r border-neutral-800 bg-[#0f1115] py-2">
+          <div className="flex w-9 shrink-0 flex-col items-center border-r border-ink-700 bg-ink-900 py-2">
             <button
               onClick={() => setLeftCollapsed(false)}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
               title="Expand sidebar"
               aria-pressed={false}
             >
               <IconLayoutSidebarLeftExpand size={14} />
             </button>
-            <div className="mt-1 h-px w-4 bg-neutral-800" />
-            <span className="mt-1 text-[9px] tracking-widest text-neutral-700 uppercase" style={{ writingMode: "vertical-rl" }}>
+            <div className="mt-1 h-px w-4 bg-ink-700" />
+            <span className="mt-1 text-[9px] tracking-widest text-ink-700 uppercase" style={{ writingMode: "vertical-rl" }}>
               Sessions
             </span>
           </div>
@@ -126,18 +126,18 @@ export default function App(): React.JSX.Element {
         {/* Center: tabs + message stream */}
         <main className="relative flex min-w-0 flex-1 flex-col">
           {/* Tab bar (t3code thread tabs) */}
-          <div className="flex items-center border-b border-neutral-800 bg-[#0f1115]">
+          <div className="flex items-center border-b border-ink-700 bg-ink-900">
             {/* Sidebar toggle (t3code SidebarTrigger) — always visible at the left edge */}
             <button
               onClick={() => setLeftCollapsed((v) => !v)}
-              className="flex h-8 w-8 shrink-0 items-center justify-center border-r border-neutral-800 text-neutral-500 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
+              className="flex h-8 w-8 shrink-0 items-center justify-center border-r border-ink-700 text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
               title={leftCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               aria-pressed={!leftCollapsed}
             >
               {leftCollapsed ? <IconLayoutSidebarLeftExpand size={14} /> : <IconLayoutSidebarLeftCollapse size={14} />}
             </button>
             {/* Open picker (t3code OpenInPicker) */}
-            <div className="flex shrink-0 items-center border-r border-neutral-800 px-2">
+            <div className="flex shrink-0 items-center border-r border-ink-700 px-2">
               <OpenMenu
                 cwd={
                   MOCK_PROJECTS.find((p) => p.sessions.some((s) => s.id === activeTabId))?.cwd ??
@@ -151,8 +151,8 @@ export default function App(): React.JSX.Element {
                 <div
                   key={t.sessionId}
                   onClick={() => setActiveTabId(t.sessionId)}
-                  className={`group flex cursor-pointer items-center gap-1.5 border-r border-neutral-800 px-3 py-2 text-[12px] transition-colors ${
-                    t.sessionId === activeTabId ? "bg-[#0d0f13] text-neutral-100" : "text-neutral-500 hover:text-neutral-300"
+                  className={`group flex cursor-pointer items-center gap-1.5 border-r border-ink-700 px-3 py-2 text-[12px] transition-colors ${
+                    t.sessionId === activeTabId ? "bg-ink-950 text-ink-100" : "text-ink-500 hover:text-ink-300"
                   }`}
                 >
                   <span className="max-w-[140px] truncate">{s?.title ?? t.sessionId}</span>
@@ -161,7 +161,7 @@ export default function App(): React.JSX.Element {
                       e.stopPropagation();
                       closeTab(t.sessionId);
                     }}
-                    className="rounded p-0.5 text-neutral-600 opacity-0 transition-opacity group-hover:opacity-100 hover:text-neutral-200"
+                    className="rounded p-0.5 text-ink-600 opacity-0 transition-opacity group-hover:opacity-100 hover:text-ink-200"
                   >
                     ✕
                   </button>
@@ -171,7 +171,7 @@ export default function App(): React.JSX.Element {
             <div className="flex-1" />
             <button
               onClick={() => setRightCollapsed((v) => !v)}
-              className="flex h-8 w-8 shrink-0 items-center justify-center border-l border-neutral-800 text-neutral-500 hover:bg-neutral-800 hover:text-neutral-200"
+              className="flex h-8 w-8 shrink-0 items-center justify-center border-l border-ink-700 text-ink-500 hover:bg-ink-700 hover:text-ink-200"
               title={rightCollapsed ? "Expand right panel" : "Collapse right panel"}
               aria-pressed={!rightCollapsed}
             >
@@ -194,7 +194,7 @@ export default function App(): React.JSX.Element {
                 {/* scroll-to-end pill */}
                 <div className="pointer-events-none absolute inset-x-0 bottom-24 z-20 flex justify-center">
                   <button
-                    className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-neutral-800 bg-[#0f1115]/90 px-3 py-1.5 text-[11px] text-neutral-400 shadow-lg transition-colors hover:border-neutral-600 hover:text-neutral-200"
+                    className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-ink-700 bg-ink-900/90 px-3 py-1.5 text-[11px] text-ink-400 shadow-lg transition-colors hover:border-ink-600 hover:text-ink-200"
                     onClick={() => document.querySelector(".overflow-y-auto")?.scrollTo({ top: 999999, behavior: "smooth" })}
                   >
                     <span>↓</span> Scroll to end
