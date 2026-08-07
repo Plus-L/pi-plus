@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain } from "electron";
-import { join, dirname } from "node:path";
+import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { RpcClient } from "@earendil-works/pi-coding-agent";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
@@ -74,6 +75,50 @@ function teardown(): void {
   if (c) void c.stop();
 }
 
+/**
+ * List historical sessions for the current project. Sessions live as
+ * `<sessionId>.jsonl` files next to the current session file (the directory
+ * encodes the cwd). Header lines carry name/createdAt when present.
+ */
+async function listSessions(): Promise<Array<{ path: string; name: string; updatedAt: number }>> {
+  const dir = await sessionDirOf(client);
+  if (!dir) return [];
+  let files: string[];
+  try {
+    files = readdirSync(dir).filter((f) => f.endsWith(".jsonl"));
+  } catch {
+    return [];
+  }
+  return files
+    .map((f) => {
+      const path = join(dir, f);
+      let name = basename(f, ".jsonl");
+      try {
+        const stat = statSync(path);
+        const firstLine = readFileSync(path, "utf8").split("\n").find((l) => l.trim());
+        if (firstLine) {
+          const parsed = JSON.parse(firstLine) as { name?: string };
+          if (parsed.name) name = parsed.name;
+        }
+        return { path, name, updatedAt: stat.mtimeMs };
+      } catch {
+        return { path, name, updatedAt: 0 };
+      }
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** Resolve the session directory from the running client's current session file. */
+async function sessionDirOf(c: RpcClient | null): Promise<string | null> {
+  if (!c) return null;
+  try {
+    const state = await c.getState();
+    return state.sessionFile ? dirname(state.sessionFile) : null;
+  } catch {
+    return null;
+  }
+}
+
 app.whenReady().then(() => {
   createWindow();
 
@@ -85,6 +130,8 @@ app.whenReady().then(() => {
   ipcMain.handle("pi:newSession", () => client?.newSession());
   ipcMain.handle("pi:getState", () => client?.getState());
   ipcMain.handle("pi:getMessages", () => client?.getMessages());
+  ipcMain.handle("pi:listSessions", () => listSessions());
+  ipcMain.handle("pi:switchSession", (_e, sessionPath: string) => client?.switchSession(sessionPath));
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

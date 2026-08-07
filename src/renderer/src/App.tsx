@@ -14,12 +14,20 @@ function loadCwd(): string {
   }
 }
 
+interface SessionItem {
+  path: string;
+  name: string;
+  updatedAt: number;
+}
+
 export default function App(): React.JSX.Element {
   const [cwd, setCwd] = useState<string>(() => loadCwd());
   const [started, setStarted] = useState(false);
   const [input, setInput] = useState("");
   const [transcript, setTranscript] = useState<TranscriptState>(() => createTranscriptState());
   const [error, setError] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<SessionItem[]>([]);
+  const [currentSession, setCurrentSession] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -39,11 +47,23 @@ export default function App(): React.JSX.Element {
     });
   }, []);
 
+  async function refreshSessions(): Promise<void> {
+    try {
+      const list = await window.pi.listSessions();
+      setSessions(list);
+      const st = (await window.pi.getState()) as { sessionFile?: string } | null;
+      if (st?.sessionFile) setCurrentSession(st.sessionFile);
+    } catch {
+      /* ignore */
+    }
+  }
+
   async function handleStart(): Promise<void> {
     setError(null);
     try {
       await window.pi.start(cwd);
       setStarted(true);
+      await refreshSessions();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -60,88 +80,155 @@ export default function App(): React.JSX.Element {
     }
   }
 
+  async function handleNewSession(): Promise<void> {
+    try {
+      await window.pi.newSession();
+      setTranscript(createTranscriptState());
+      await refreshSessions();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleSwitchSession(sessionPath: string): Promise<void> {
+    try {
+      await window.pi.switchSession(sessionPath);
+      setTranscript(createTranscriptState());
+      setCurrentSession(sessionPath);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  function formatTime(ms: number): string {
+    if (!ms) return "";
+    const d = new Date(ms);
+    const now = new Date();
+    const sameDay = d.toDateString() === now.toDateString();
+    return sameDay
+      ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString([], { month: "short", day: "numeric" });
+  }
+
   return (
-    <div className="flex h-full flex-col bg-[#0d1117] text-[#e6edf3]">
-      {/* Header */}
-      <header className="flex items-center gap-3 border-b border-[#21262d] px-4 py-2">
-        <span className="text-sm font-semibold">pi Desk</span>
-        <input
-          className="flex-1 rounded bg-[#161b22] px-2 py-1 text-xs text-[#8b949e] outline-none"
-          value={cwd}
-          onChange={(e) => {
-            setCwd(e.target.value);
-            try {
-              localStorage.setItem(CWD_KEY, e.target.value);
-            } catch {
-              /* ignore */
-            }
-          }}
-          title="Working directory"
-          readOnly={started}
-        />
-        {started ? (
+    <div className="flex h-full bg-[#0d1117] text-[#e6edf3]">
+      {/* Sidebar */}
+      <aside className="flex w-56 shrink-0 flex-col border-r border-[#21262d] bg-[#0a0e14]">
+        <div className="flex items-center justify-between border-b border-[#21262d] px-3 py-2">
+          <span className="text-xs font-semibold uppercase tracking-wide text-[#8b949e]">Sessions</span>
           <button
-            onClick={() => void window.pi.abort()}
-            className="rounded border border-[#30363d] px-3 py-1 text-xs hover:bg-[#21262d]"
+            onClick={() => void handleNewSession()}
+            disabled={!started}
+            className="rounded px-1.5 text-sm text-[#8b949e] hover:bg-[#21262d] hover:text-[#e6edf3] disabled:opacity-40"
+            title="New session"
           >
-            Abort
+            +
           </button>
-        ) : (
-          <button
-            onClick={() => void handleStart()}
-            className="rounded border border-[#238636] bg-[#1f6feb] px-3 py-1 text-xs font-medium text-white hover:bg-[#1f6feb]/80"
-          >
-            Start
-          </button>
-        )}
-      </header>
+        </div>
+        <div className="flex-1 overflow-y-auto p-1">
+          {!started && <div className="px-2 py-1 text-xs text-[#484f58]">Start the agent to see sessions</div>}
+          {sessions.map((s) => (
+            <button
+              key={s.path}
+              onClick={() => void handleSwitchSession(s.path)}
+              className={`block w-full truncate rounded px-2 py-1.5 text-left text-xs ${
+                s.path === currentSession
+                  ? "bg-[#1f6feb]/20 text-[#e6edf3]"
+                  : "text-[#8b949e] hover:bg-[#161b22]"
+              }`}
+            >
+              <span className="block truncate">{s.name}</span>
+              <span className="block text-[10px] text-[#484f58]">{formatTime(s.updatedAt)}</span>
+            </button>
+          ))}
+        </div>
+      </aside>
 
-      {/* Transcript */}
-      <div className="flex-1 overflow-y-auto px-4 py-3" ref={scrollRef}>
-        {error && (
-          <div className="mb-3 rounded border border-red-700 bg-red-950/40 px-3 py-2 text-xs text-red-300">{error}</div>
-        )}
-        {transcript.blocks.length === 0 && (
-          <div className="text-sm text-[#8b949e]">
-            {started ? "Agent ready. Type a prompt to begin." : "Click Start to launch the pi agent."}
-          </div>
-        )}
-        {transcript.blocks.map((block, i) =>
-          block.kind === "message" ? (
-            <MessageBlock key={i} block={block} />
-          ) : block.kind === "tool" ? (
-            <ToolCard key={i} block={block} />
-          ) : (
-            <div key={i} className="my-1 text-xs italic text-[#484f58]">
-              {block.type}
-            </div>
-          ),
-        )}
-      </div>
-
-      {/* Composer */}
-      <div className="border-t border-[#21262d] p-3">
-        <div className="flex items-end gap-2">
-          <textarea
-            className="max-h-40 flex-1 resize-none rounded border border-[#30363d] bg-[#161b22] px-3 py-2 text-sm outline-none focus:border-[#1f6feb]"
-            rows={2}
-            placeholder={started ? "Ask pi to do something…" : "Start the agent first"}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void handleSend();
+      {/* Main */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Header */}
+        <header className="flex items-center gap-3 border-b border-[#21262d] px-4 py-2">
+          <span className="text-sm font-semibold">pi Desk</span>
+          <input
+            className="flex-1 rounded bg-[#161b22] px-2 py-1 text-xs text-[#8b949e] outline-none"
+            value={cwd}
+            onChange={(e) => {
+              setCwd(e.target.value);
+              try {
+                localStorage.setItem(CWD_KEY, e.target.value);
+              } catch {
+                /* ignore */
               }
             }}
+            title="Working directory"
+            readOnly={started}
           />
-          <button
-            onClick={() => void handleSend()}
-            disabled={!started}
-            className="rounded bg-[#1f6feb] px-4 py-2 text-sm font-medium text-white hover:bg-[#1f6feb]/80 disabled:opacity-40"
-          >
-            Send
-          </button>
+          {started ? (
+            <button
+              onClick={() => void window.pi.abort()}
+              className="rounded border border-[#30363d] px-3 py-1 text-xs hover:bg-[#21262d]"
+            >
+              Abort
+            </button>
+          ) : (
+            <button
+              onClick={() => void handleStart()}
+              className="rounded border border-[#238636] bg-[#1f6feb] px-3 py-1 text-xs font-medium text-white hover:bg-[#1f6feb]/80"
+            >
+              Start
+            </button>
+          )}
+        </header>
+
+        {/* Transcript */}
+        <div className="flex-1 overflow-y-auto px-4 py-3" ref={scrollRef}>
+          {error && (
+            <div className="mb-3 rounded border border-red-700 bg-red-950/40 px-3 py-2 text-xs text-red-300">
+              {error}
+            </div>
+          )}
+          {transcript.blocks.length === 0 && (
+            <div className="text-sm text-[#8b949e]">
+              {started ? "Agent ready. Type a prompt to begin." : "Click Start to launch the pi agent."}
+            </div>
+          )}
+          {transcript.blocks.map((block, i) =>
+            block.kind === "message" ? (
+              <MessageBlock key={i} block={block} />
+            ) : block.kind === "tool" ? (
+              <ToolCard key={i} block={block} />
+            ) : (
+              <div key={i} className="my-1 text-xs italic text-[#484f58]">
+                {block.type}
+              </div>
+            ),
+          )}
+        </div>
+
+        {/* Composer */}
+        <div className="border-t border-[#21262d] p-3">
+          <div className="flex items-end gap-2">
+            <textarea
+              className="max-h-40 flex-1 resize-none rounded border border-[#30363d] bg-[#161b22] px-3 py-2 text-sm outline-none focus:border-[#1f6feb]"
+              rows={2}
+              placeholder={started ? "Ask pi to do something…" : "Start the agent first"}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void handleSend();
+                }
+              }}
+            />
+            <button
+              onClick={() => void handleSend()}
+              disabled={!started}
+              className="rounded bg-[#1f6feb] px-4 py-2 text-sm font-medium text-white hover:bg-[#1f6feb]/80 disabled:opacity-40"
+            >
+              Send
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -10,6 +10,8 @@ export interface PiDockApi {
   newSession: () => Promise<unknown>;
   getState: () => Promise<unknown>;
   getMessages: () => Promise<unknown>;
+  listSessions: () => Promise<Array<{ path: string; name: string; updatedAt: number }>>;
+  switchSession: (sessionPath: string) => Promise<unknown>;
   onEvent: (listener: (event: JsonAgentSessionEvent) => void) => () => void;
 }
 

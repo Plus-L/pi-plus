@@ -15,6 +15,8 @@ const api = {
   newSession: () => ipcRenderer.invoke("pi:newSession"),
   getState: () => ipcRenderer.invoke("pi:getState"),
   getMessages: () => ipcRenderer.invoke("pi:getMessages"),
+  listSessions: () => ipcRenderer.invoke("pi:listSessions"),
+  switchSession: (sessionPath: string) => ipcRenderer.invoke("pi:switchSession", sessionPath),
   onEvent: (listener: (event: JsonAgentSessionEvent) => void) => {
     const handler = (_e: unknown, event: JsonAgentSessionEvent) => listener(event);
     ipcRenderer.on("pi:event", handler);
