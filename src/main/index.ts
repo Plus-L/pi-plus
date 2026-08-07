@@ -17,7 +17,7 @@ function createWindow(): void {
     minHeight: 600,
     show: false,
     webPreferences: {
-      preload: join(__dirname, "../preload/index.js"),
+      preload: join(__dirname, "../preload/index.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
@@ -28,6 +28,14 @@ function createWindow(): void {
 
   mainWindow.on("closed", () => {
     mainWindow = null;
+  });
+
+  // Forward renderer console + errors to stdout so crashes are diagnosable.
+  mainWindow.webContents.on("console-message", (_e, level, message, line, sourceId) => {
+    console.log(`[renderer:${level}] ${message} (${sourceId}:${line})`);
+  });
+  mainWindow.webContents.on("render-process-gone", (_e, details) => {
+    console.log(`[renderer-gone] ${details.reason}`);
   });
 
   // dev server vs packaged file
@@ -123,6 +131,7 @@ app.whenReady().then(() => {
   createWindow();
 
   ipcMain.handle("pi:start", (_e, cwd: string) => startAgent(cwd));
+  ipcMain.handle("pi:getHomeDir", () => process.env.HOME ?? process.env.USERPROFILE ?? process.cwd());
   ipcMain.handle("pi:prompt", (_e, message: string) => client?.prompt(message));
   ipcMain.handle("pi:steer", (_e, message: string) => client?.steer(message));
   ipcMain.handle("pi:followUp", (_e, message: string) => client?.followUp(message));

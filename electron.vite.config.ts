@@ -27,6 +27,12 @@ export default defineConfig({
     build: {
       rollupOptions: {
         external: ["electron"],
+        output: {
+          // Preload scripts must be CJS in Electron; force .js output even
+          // though the package is ESM.
+          format: "cjs",
+          entryFileNames: "[name].cjs",
+        },
       },
     },
   },

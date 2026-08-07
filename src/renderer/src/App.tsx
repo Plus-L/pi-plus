@@ -5,13 +5,16 @@ import { MessageBlock } from "./components/MessageBlock";
 import { ToolCard } from "./components/ToolCard";
 
 const CWD_KEY = "pi-desk:cwd";
+const FALLBACK_CWD = "~";
 
 function loadCwd(): string {
   try {
-    return localStorage.getItem(CWD_KEY) ?? process.env.HOME ?? "~";
+    const saved = localStorage.getItem(CWD_KEY);
+    if (saved) return saved;
   } catch {
-    return process.env.HOME ?? "~";
+    /* ignore */
   }
+  return FALLBACK_CWD;
 }
 
 interface SessionItem {
@@ -105,7 +108,8 @@ export default function App(): React.JSX.Element {
   async function handleStart(): Promise<void> {
     setError(null);
     try {
-      await window.pi.start(cwd);
+      const resolved = cwd === "~" ? await window.pi.getHomeDir() : cwd;
+      await window.pi.start(resolved);
       setStarted(true);
       await refreshSessions();
       await refreshModels();

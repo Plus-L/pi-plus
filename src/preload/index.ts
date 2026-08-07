@@ -8,6 +8,7 @@ import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
  */
 const api = {
   start: (cwd: string) => ipcRenderer.invoke("pi:start", cwd),
+  getHomeDir: () => ipcRenderer.invoke("pi:getHomeDir"),
   prompt: (message: string) => ipcRenderer.invoke("pi:prompt", message),
   steer: (message: string) => ipcRenderer.invoke("pi:steer", message),
   followUp: (message: string) => ipcRenderer.invoke("pi:followUp", message),

@@ -3,6 +3,7 @@ import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 /** Matches the api object exposed in src/preload/index.ts. */
 export interface PiDockApi {
   start: (cwd: string) => Promise<unknown>;
+  getHomeDir: () => Promise<string>;
   prompt: (message: string) => Promise<unknown>;
   steer: (message: string) => Promise<unknown>;
   followUp: (message: string) => Promise<unknown>;
