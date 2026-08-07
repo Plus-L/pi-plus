@@ -20,6 +20,18 @@ interface SessionItem {
   updatedAt: number;
 }
 
+interface ModelItem {
+  provider: string;
+  id: string;
+  contextWindow: number;
+}
+
+interface FileView {
+  path: string;
+  content: string;
+  error?: string;
+}
+
 export default function App(): React.JSX.Element {
   const [cwd, setCwd] = useState<string>(() => loadCwd());
   const [started, setStarted] = useState(false);
@@ -28,6 +40,9 @@ export default function App(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [currentSession, setCurrentSession] = useState<string | null>(null);
+  const [models, setModels] = useState<ModelItem[]>([]);
+  const [currentModel, setCurrentModel] = useState<string>("");
+  const [fileView, setFileView] = useState<FileView | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -58,12 +73,42 @@ export default function App(): React.JSX.Element {
     }
   }
 
+  async function refreshModels(): Promise<void> {
+    try {
+      const list = await window.pi.getAvailableModels();
+      setModels(list);
+      const st = (await window.pi.getState()) as { model?: { provider?: string; id?: string } } | null;
+      const cur = st?.model;
+      if (cur?.provider && cur.id) setCurrentModel(`${cur.provider}/${cur.id}`);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function handleSetModel(modelId: string): Promise<void> {
+    const m = models.find((x) => `${x.provider}/${x.id}` === modelId);
+    if (!m) return;
+    try {
+      await window.pi.setModel(m.provider, m.id);
+      setCurrentModel(modelId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleViewFile(path: string): Promise<void> {
+    const res = await window.pi.readFile(path);
+    if (res.ok) setFileView({ path, content: res.content });
+    else setFileView({ path, content: "", error: res.error });
+  }
+
   async function handleStart(): Promise<void> {
     setError(null);
     try {
       await window.pi.start(cwd);
       setStarted(true);
       await refreshSessions();
+      await refreshModels();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -164,12 +209,26 @@ export default function App(): React.JSX.Element {
             readOnly={started}
           />
           {started ? (
-            <button
-              onClick={() => void window.pi.abort()}
-              className="rounded border border-[#30363d] px-3 py-1 text-xs hover:bg-[#21262d]"
-            >
-              Abort
-            </button>
+            <div className="flex items-center gap-2">
+              <select
+                className="max-w-[220px] rounded border border-[#30363d] bg-[#161b22] px-2 py-1 text-xs text-[#8b949e] outline-none"
+                value={currentModel}
+                onChange={(e) => void handleSetModel(e.target.value)}
+                title="Model"
+              >
+                {models.map((m) => (
+                  <option key={`${m.provider}/${m.id}`} value={`${m.provider}/${m.id}`}>
+                    {m.id}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={() => void window.pi.abort()}
+                className="rounded border border-[#30363d] px-3 py-1 text-xs hover:bg-[#21262d]"
+              >
+                Abort
+              </button>
+            </div>
           ) : (
             <button
               onClick={() => void handleStart()}
@@ -196,7 +255,7 @@ export default function App(): React.JSX.Element {
             block.kind === "message" ? (
               <MessageBlock key={i} block={block} />
             ) : block.kind === "tool" ? (
-              <ToolCard key={i} block={block} />
+              <ToolCard key={i} block={block} onViewFile={handleViewFile} />
             ) : (
               <div key={i} className="my-1 text-xs italic text-[#484f58]">
                 {block.type}
@@ -204,6 +263,25 @@ export default function App(): React.JSX.Element {
             ),
           )}
         </div>
+
+        {/* File viewer */}
+        {fileView && (
+          <div className="flex max-h-[40%] flex-col border-t border-[#21262d]">
+            <div className="flex items-center justify-between px-3 py-1 text-xs text-[#8b949e]">
+              <span className="truncate font-mono">{fileView.path}</span>
+              <button onClick={() => setFileView(null)} className="ml-2 shrink-0 hover:text-[#e6edf3]">
+                ✕
+              </button>
+            </div>
+            {fileView.error ? (
+              <div className="px-3 pb-2 text-xs text-red-400">{fileView.error}</div>
+            ) : (
+              <pre className="flex-1 overflow-auto bg-[#0a0e14] px-3 py-2 font-mono text-xs leading-relaxed text-[#e6edf3]">
+                {fileView.content}
+              </pre>
+            )}
+          </div>
+        )}
 
         {/* Composer */}
         <div className="border-t border-[#21262d] p-3">

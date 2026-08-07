@@ -132,6 +132,15 @@ app.whenReady().then(() => {
   ipcMain.handle("pi:getMessages", () => client?.getMessages());
   ipcMain.handle("pi:listSessions", () => listSessions());
   ipcMain.handle("pi:switchSession", (_e, sessionPath: string) => client?.switchSession(sessionPath));
+  ipcMain.handle("pi:getAvailableModels", () => client?.getAvailableModels());
+  ipcMain.handle("pi:setModel", (_e, provider: string, modelId: string) => client?.setModel(provider, modelId));
+  ipcMain.handle("pi:readFile", (_e, path: string) => {
+    try {
+      return { ok: true as const, content: readFileSync(path, "utf8") };
+    } catch (err) {
+      return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
+    }
+  });
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

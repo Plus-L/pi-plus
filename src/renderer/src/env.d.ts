@@ -12,6 +12,9 @@ export interface PiDockApi {
   getMessages: () => Promise<unknown>;
   listSessions: () => Promise<Array<{ path: string; name: string; updatedAt: number }>>;
   switchSession: (sessionPath: string) => Promise<unknown>;
+  getAvailableModels: () => Promise<Array<{ provider: string; id: string; contextWindow: number }>>;
+  setModel: (provider: string, modelId: string) => Promise<unknown>;
+  readFile: (path: string) => Promise<{ ok: true; content: string } | { ok: false; error: string }>;
   onEvent: (listener: (event: JsonAgentSessionEvent) => void) => () => void;
 }
 

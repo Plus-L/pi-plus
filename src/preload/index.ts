@@ -17,6 +17,9 @@ const api = {
   getMessages: () => ipcRenderer.invoke("pi:getMessages"),
   listSessions: () => ipcRenderer.invoke("pi:listSessions"),
   switchSession: (sessionPath: string) => ipcRenderer.invoke("pi:switchSession", sessionPath),
+  getAvailableModels: () => ipcRenderer.invoke("pi:getAvailableModels"),
+  setModel: (provider: string, modelId: string) => ipcRenderer.invoke("pi:setModel", provider, modelId),
+  readFile: (path: string) => ipcRenderer.invoke("pi:readFile", path),
   onEvent: (listener: (event: JsonAgentSessionEvent) => void) => {
     const handler = (_e: unknown, event: JsonAgentSessionEvent) => listener(event);
     ipcRenderer.on("pi:event", handler);

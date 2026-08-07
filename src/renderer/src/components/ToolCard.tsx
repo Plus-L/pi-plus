@@ -23,29 +23,42 @@ function resultText(value: unknown): string {
 }
 
 /** Compact one-line summary of tool args (file paths, commands, diffs). */
-function argsSummary(args: unknown): string {
-  if (typeof args === "string") return args;
-  if (!args || typeof args !== "object") return "";
+function argsSummary(args: unknown): { text: string; path?: string } {
+  if (typeof args === "string") return { text: args };
+  if (!args || typeof args !== "object") return { text: "" };
   const a = args as Record<string, unknown>;
   const path = a.path ?? a.file ?? a.filename ?? a.source;
   const command = a.command ?? a.cmd;
-  if (typeof path === "string") return path;
-  if (typeof command === "string") return command;
-  if (typeof a.content === "string") return `${a.content.slice(0, 120)}${a.content.length > 120 ? "…" : ""}`;
-  return JSON.stringify(args);
+  if (typeof path === "string") return { text: path, path };
+  if (typeof command === "string") return { text: command };
+  if (typeof a.content === "string") return { text: `${a.content.slice(0, 120)}${a.content.length > 120 ? "…" : ""}` };
+  return { text: JSON.stringify(args) };
 }
 
-export function ToolCard({ block }: { block: Extract<UiBlock, { kind: "tool" }> }): React.JSX.Element {
+export function ToolCard({
+  block,
+  onViewFile,
+}: {
+  block: Extract<UiBlock, { kind: "tool" }>;
+  onViewFile?: (path: string) => void;
+}): React.JSX.Element {
   const status = block.status;
   const style = STATUS_STYLE[status] ?? STATUS_STYLE.running!;
   const [color, textColor] = style.split(" ");
+  const summary = block.args !== undefined ? argsSummary(block.args) : { text: "" };
 
   return (
     <div className={`mb-2 rounded border ${color}`}>
       <div className={`flex items-center gap-2 px-3 py-1.5 text-xs font-medium ${textColor}`}>
         <span>{block.toolName}</span>
-        {block.args !== undefined && block.args !== "" && (
-          <span className="truncate text-[#8b949e]">{argsSummary(block.args)}</span>
+        {summary.text !== "" && (
+          <span
+            className={`truncate ${summary.path ? "cursor-pointer text-[#58a6ff] hover:underline" : "text-[#8b949e]"}`}
+            title={summary.text}
+            onClick={summary.path && onViewFile ? () => onViewFile(summary.path!) : undefined}
+          >
+            {summary.text}
+          </span>
         )}
         <span className="ml-auto shrink-0">
           {status === "running" ? (
