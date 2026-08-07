@@ -8,6 +8,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "electron-vite dev",
+    "prototype": "vite prototype",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
@@ -20,6 +21,8 @@
     "@earendil-works/pi-client": "^0.84.1",
     "@earendil-works/pi-coding-agent": "^0.84.1",
     "@earendil-works/pi-protocol": "^0.84.1",
+    "@tabler/icons-react": "^3.46.0",
+    "motion": "^13.0.0",
     "react": "^18.3.0",
     "react-dom": "^18.3.0"
   },
