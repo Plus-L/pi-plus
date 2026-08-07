@@ -173,7 +173,10 @@ export default function App(): React.JSX.Element {
 
               {/* Overlay composer */}
               <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-                <Composer />
+                <Composer
+                  model={model}
+                  onOpenModelPicker={() => setModelPickerOpen(true)}
+                />
               </div>
             </>
           ) : (
@@ -198,11 +201,7 @@ export default function App(): React.JSX.Element {
       </div>
 
       {/* Bottom status bar */}
-      <StatusBar
-        model={model}
-        onOpenModelPicker={() => setModelPickerOpen(true)}
-        contextUsed={contextUsed}
-      />
+      <StatusBar contextUsed={contextUsed} />
 
       {/* Model picker dialog */}
       <ModelPicker

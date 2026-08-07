@@ -1,17 +1,15 @@
-import { IconPlugConnected, IconBrain } from "@tabler/icons-react";
+import { IconPlugConnected } from "@tabler/icons-react";
 
 interface Props {
-  model: string;
-  onOpenModelPicker: () => void;
   contextUsed: number;
 }
 
 /**
  * Bottom status bar — hermes StatusbarControls pattern: slim 20px bar,
- * left cluster + right cluster, 11px muted text, hover to activate.
- * Model opens the picker dialog (hermes ModelPickerDialog).
+ * left cluster + right cluster, 11px muted text. Model selection now lives
+ * in the composer's bottom toolbar (t3code), not here.
  */
-export function StatusBar({ model, onOpenModelPicker, contextUsed }: Props): React.JSX.Element {
+export function StatusBar({ contextUsed }: Props): React.JSX.Element {
   const over90 = contextUsed > 90;
 
   return (
@@ -37,17 +35,8 @@ export function StatusBar({ model, onOpenModelPicker, contextUsed }: Props): Rea
         </div>
       </div>
 
-      {/* Right cluster: model (opens dialog) */}
-      <div className="flex min-w-0 items-stretch gap-0.5">
-        <button
-          onClick={onOpenModelPicker}
-          className="flex items-center gap-1 px-1.5 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
-          title="Select model"
-        >
-          <IconBrain size={11} />
-          <span className="max-w-[160px] truncate font-mono">{model}</span>
-        </button>
-      </div>
+      {/* Right cluster (reserved for future status items) */}
+      <div className="flex min-w-0 items-stretch gap-0.5" />
     </footer>
   );
 }
