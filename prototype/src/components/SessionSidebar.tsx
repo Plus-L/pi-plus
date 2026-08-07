@@ -4,12 +4,14 @@ import { MOCK_SESSIONS, type MockSession } from "../mock";
 interface Props {
   activeId: string;
   onSelect: (s: MockSession) => void;
-  model: string;
-  onModelChange: (m: string) => void;
-  models: string[];
+  onNewSession: () => void;
 }
 
-export function SessionSidebar({ activeId, onSelect, model, onModelChange, models }: Props): React.JSX.Element {
+/**
+ * Left rail: session list only. Model picker + context meter live in the
+ * bottom status bar (user feedback: keep the sidebar about sessions).
+ */
+export function SessionSidebar({ activeId, onSelect, onNewSession }: Props): React.JSX.Element {
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-neutral-800 bg-[#0f1115]">
       {/* Brand + new session */}
@@ -21,6 +23,7 @@ export function SessionSidebar({ activeId, onSelect, model, onModelChange, model
           <span className="text-sm font-medium tracking-tight text-neutral-100">pi Desk</span>
         </div>
         <button
+          onClick={onNewSession}
           className="flex h-7 w-7 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-100"
           title="New session"
         >
@@ -30,7 +33,9 @@ export function SessionSidebar({ activeId, onSelect, model, onModelChange, model
 
       {/* Session list */}
       <div className="flex-1 overflow-y-auto px-2">
-        <div className="px-2 pb-1 text-[10px] font-medium tracking-widest text-neutral-500 uppercase">Sessions</div>
+        <div className="px-2 pb-1 text-[10px] font-medium tracking-widest text-neutral-500 uppercase">
+          Sessions
+        </div>
         {MOCK_SESSIONS.map((s) => (
           <button
             key={s.id}
@@ -51,31 +56,11 @@ export function SessionSidebar({ activeId, onSelect, model, onModelChange, model
         ))}
       </div>
 
-      {/* Model picker + context meter */}
-      <div className="border-t border-neutral-800 p-3">
-        <label className="mb-1 block text-[10px] font-medium tracking-widest text-neutral-500 uppercase">
-          Model
-        </label>
-        <select
-          value={model}
-          onChange={(e) => onModelChange(e.target.value)}
-          className="w-full rounded-md border border-neutral-800 bg-[#0f1115] px-2 py-1.5 text-[13px] text-neutral-200 outline-none focus:border-neutral-600"
-        >
-          {models.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </select>
-        {/* Context window usage */}
-        <div className="mt-3">
-          <div className="mb-1 flex items-center justify-between text-[11px] text-neutral-500">
-            <span>Context window</span>
-            <span>43%</span>
-          </div>
-          <div className="h-1 overflow-hidden rounded-full bg-neutral-800">
-            <div className="h-full rounded-full bg-emerald-500/80" style={{ width: "43%" }} />
-          </div>
+      {/* Bottom: workspace info (lightweight, not controls) */}
+      <div className="border-t border-neutral-800 px-4 py-3">
+        <div className="flex items-center gap-1.5 text-[11px] text-neutral-500">
+          <span className="h-1.5 w-1.5 rounded-full bg-neutral-600" />
+          <span className="truncate">D:\WorkSpace\Project\demo</span>
         </div>
       </div>
     </aside>

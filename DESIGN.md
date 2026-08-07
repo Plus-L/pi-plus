@@ -67,29 +67,32 @@ queued → thinking(折叠, 诚实标注) → streaming(blinking caret) → comp
 
 ## 六、功能清单（V2 目标，按优先级）
 
-### P0（本轮原型）
+### P0（原型已实现）
 - [x] 引擎自动预加载（去掉 Start 按钮）
-- [ ] thinking 折叠区（与正文分离）
-- [ ] 工具调用折叠卡片（collapsed → 展开）
-- [ ] 消息状态机（queued/streaming/complete/error/stopped）
-- [ ] Stop / Regenerate 按钮
-- [ ] 会话列表（标题/时间戳/高亮/新建）
-- [ ] 模型选择器 + 上下文窗口用量条
-- [ ] 视觉升级（taste-skill 规范）
+- [x] thinking 折叠区（与正文分离）
+- [x] 工具调用折叠卡片（collapsed → 展开）
+- [x] 消息状态机（queued/streaming/complete/error/stopped）
+- [x] Stop / Regenerate 按钮
+- [x] 会话列表（标题/时间戳/高亮/新建）
+- [x] 视觉升级（taste-skill 规范）
 
-### P1（下一轮）
-- [ ] 变更文件树 + diff 视图（右面板）
-- [ ] markdown 增量渲染 + 代码高亮（shiki）
-- [ ] 后台 agent 进度面板
-- [ ] 输入 composer 增强（附件、@提及、斜杠命令）
-- [ ] 错误状态细化（rate limit/context exceeded 各自恢复动作）
+### V3 布局变更（用户反馈）
+- [x] **模型选择 + 上下文条移出侧栏 → 底部状态栏**（StatusBar 承载：引擎状态、模型 picker、上下文用量条、设置入口）
+- [x] **首页（HomePage）**：空会话时的 hero —— 目录输入 + 最近目录 + 快速开始（t3code DraftHeroHeadline 模式）
+- [x] **设置页（SettingsOverlay）**：全屏 overlay，左侧导航 + 右侧内容（hermes OverlaySplitLayout 模式），分区 General/Appearance/Models/Providers/Sessions/Keybindings/About
+- [x] **Tabbed 右面板**（t3code RightPanelTabs）：Diff/Terminal/Files 并存 tab
+- [x] **Overlay composer**（t3code）：消息可滚到输入框下，scroll-to-end pill
 
-### P2
-- [ ] 终端面板（xterm.js）
-- [ ] 并行会话（多项目）
-- [ ] approval 面板（不可逆操作确认）
-- [ ] 设置页（providers/keybindings/appearance）
-- [ ] 命令面板 + 快捷键
+### 布局（V3）
+```
+┌─会话侧栏──┬─消息流(max-w 760)────────┬─tabbed 右面板─┐
+│ 列表+新建 │  header(会话标题/模型)    │ Diff|终端|文件  │
+│          │  消息/thinking/工具卡片    │               │
+│          │  overlay composer         │               │
+├──────────┴──────────────────────────┴───────────────┤
+│ 底部状态栏：引擎状态 · 上下文条 · 模型选择 · 设置        │
+└──────────────────────────────────────────────────────┘
+```
 
 ## 七、技术栈（保持，微调）
 - Electron 39 + React 18 + Vite + Tailwind 4（不变）
