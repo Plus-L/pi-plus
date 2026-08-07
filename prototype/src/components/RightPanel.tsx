@@ -1,8 +1,8 @@
-import { IconX, IconFileDiff, IconTerminal2, IconFolder, IconPlus } from "@tabler/icons-react";
+import { IconX, IconFileDiff, IconTerminal2, IconFolder, IconPlus, IconGlobe, IconChevronRight } from "@tabler/icons-react";
 
 export interface RightTab {
   id: string;
-  kind: "diff" | "terminal" | "files";
+  kind: "diff" | "terminal" | "files" | "browser";
   path?: string;
 }
 
@@ -11,12 +11,14 @@ interface Props {
   activeTab: string | null;
   onActivate: (id: string) => void;
   onClose: (id: string) => void;
+  onAddSurface: (kind: "browser" | "terminal") => void;
 }
 
 const TAB_ICON: Record<RightTab["kind"], React.JSX.Element> = {
   diff: <IconFileDiff size={13} />,
   terminal: <IconTerminal2 size={13} />,
   files: <IconFolder size={13} />,
+  browser: <IconGlobe size={13} />,
 };
 
 function DiffSurface({ path }: { path: string }): React.JSX.Element {
@@ -90,11 +92,21 @@ function FilesSurface(): React.JSX.Element {
   );
 }
 
+function BrowserSurface(): React.JSX.Element {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6">
+      <IconGlobe size={28} className="text-neutral-700" />
+      <div className="text-[12px] text-neutral-500">Browser preview</div>
+      <div className="text-[11px] text-neutral-600">App previews will appear here (placeholder)</div>
+    </div>
+  );
+}
+
 /**
  * t3code RightPanelTabs pattern: right panel is a set of tabbed surfaces.
  * Diff / terminal / files can be open simultaneously, switch via tabs.
  */
-export function RightPanel({ tabs, activeTab, onActivate, onClose }: Props): React.JSX.Element {
+export function RightPanel({ tabs, activeTab, onActivate, onClose, onAddSurface }: Props): React.JSX.Element {
   const active = tabs.find((t) => t.id === activeTab) ?? tabs[0];
 
   return (
@@ -127,13 +139,44 @@ export function RightPanel({ tabs, activeTab, onActivate, onClose }: Props): Rea
         </button>
       </div>
 
-      {/* Active surface */}
-      {active?.kind === "diff" ? (
+      {/* Active surface, or placeholder bars when empty */}
+      {tabs.length === 0 ? (
+        <div className="flex flex-1 flex-col gap-2 p-3">
+          <div className="px-1 text-[10px] font-medium tracking-widest text-neutral-600 uppercase">
+            Surfaces
+          </div>
+          {/* Placeholder bars: browser + terminal */}
+          <button
+            onClick={() => onAddSurface("browser")}
+            className="group flex items-center gap-2.5 rounded-lg border border-neutral-800 px-3 py-2.5 text-left transition-colors hover:border-neutral-600 hover:bg-neutral-800/30"
+          >
+            <IconGlobe size={15} className="shrink-0 text-neutral-500" />
+            <span className="flex-1">
+              <span className="block text-[12px] font-medium text-neutral-200">Browser</span>
+              <span className="block text-[11px] text-neutral-600">Preview the app the agent is building</span>
+            </span>
+            <IconChevronRight size={13} className="text-neutral-600 transition-transform group-hover:translate-x-0.5" />
+          </button>
+          <button
+            onClick={() => onAddSurface("terminal")}
+            className="group flex items-center gap-2.5 rounded-lg border border-neutral-800 px-3 py-2.5 text-left transition-colors hover:border-neutral-600 hover:bg-neutral-800/30"
+          >
+            <IconTerminal2 size={15} className="shrink-0 text-neutral-500" />
+            <span className="flex-1">
+              <span className="block text-[12px] font-medium text-neutral-200">Terminal</span>
+              <span className="block text-[11px] text-neutral-600">Run and inspect shell commands</span>
+            </span>
+            <IconChevronRight size={13} className="text-neutral-600 transition-transform group-hover:translate-x-0.5" />
+          </button>
+        </div>
+      ) : active?.kind === "diff" ? (
         <DiffSurface path={active.path ?? ""} />
       ) : active?.kind === "terminal" ? (
         <TerminalSurface />
       ) : active?.kind === "files" ? (
         <FilesSurface />
+      ) : active?.kind === "browser" ? (
+        <BrowserSurface />
       ) : null}
     </aside>
   );

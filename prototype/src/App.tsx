@@ -28,13 +28,13 @@ export default function App(): React.JSX.Element {
   const [contextUsed, setContextUsed] = useState(43);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
 
-  const [rightTabs, setRightTabs] = useState<{ id: string; kind: "diff" | "terminal" | "files"; path?: string }[]>([]);
+  const [rightTabs, setRightTabs] = useState<{ id: string; kind: "diff" | "terminal" | "files" | "browser"; path?: string }[]>([]);
   const [activeRightTab, setActiveRightTab] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Collapsible sidebars (top collapse buttons)
   const [leftCollapsed, setLeftCollapsed] = useState(false);
-  const [rightCollapsed, setRightCollapsed] = useState(true);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
 
   const activeSession = tabs.find((t) => t.sessionId === activeTabId)
     ? MOCK_SESSIONS.find((s) => s.id === activeTabId)
@@ -77,6 +77,13 @@ export default function App(): React.JSX.Element {
       if (activeRightTab === id) setActiveRightTab(next[0]?.id ?? null);
       return next;
     });
+  }
+
+  function addRightSurface(kind: "browser" | "terminal"): void {
+    const id = `${kind}:${Date.now()}`;
+    setRightTabs((prev) => [...prev, { id, kind }]);
+    setActiveRightTab(id);
+    setRightCollapsed(false);
   }
 
   return (
@@ -184,19 +191,15 @@ export default function App(): React.JSX.Element {
           )}
         </main>
 
-        {/* Right panel (collapsible) */}
-        {!rightCollapsed && rightTabs.length > 0 && (
+        {/* Right panel (collapsible; empty state shows browser/terminal bars) */}
+        {!rightCollapsed && (
           <RightPanel
             tabs={rightTabs}
             activeTab={activeRightTab}
             onActivate={setActiveRightTab}
             onClose={closeRightTab}
+            onAddSurface={addRightSurface}
           />
-        )}
-        {!rightCollapsed && rightTabs.length === 0 && (
-          <div className="flex w-10 shrink-0 flex-col items-center border-l border-neutral-800 bg-[#0f1115] py-2">
-            <span className="text-[11px] text-neutral-600">—</span>
-          </div>
         )}
       </div>
 
