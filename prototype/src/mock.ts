@@ -31,6 +31,14 @@ export interface MockSession {
   messages: MockMessage[];
 }
 
+export interface MockProject {
+  id: string;
+  /** cwd the agent runs in — pi groups sessions by this (session dir encodes it). */
+  cwd: string;
+  name: string;
+  sessions: MockSession[];
+}
+
 const SESSION_MAIN: MockSession = {
   id: "s1",
   title: "Fix flaky test in auth flow",
@@ -149,6 +157,55 @@ const SESSION_C: MockSession = {
 };
 
 export const MOCK_SESSIONS: MockSession[] = [SESSION_MAIN, SESSION_B, SESSION_C];
+
+/**
+ * Projects group sessions by working directory — this mirrors pi's real
+ * storage: sessions live under ~/.pi/agent/sessions/<cwd-encoded-dir>/
+ * and a session belongs to the project (cwd) it was started in.
+ */
+export const MOCK_PROJECTS: MockProject[] = [
+  {
+    id: "p1",
+    name: "pi-plus-desk",
+    cwd: "D:\\WorkSpace\\Project\\AI\\pi-plus-desk",
+    sessions: [SESSION_MAIN],
+  },
+  {
+    id: "p2",
+    name: "pi-desk-gui",
+    cwd: "D:\\WorkSpace\\Project\\AI\\pi-desk-gui",
+    sessions: [SESSION_B, SESSION_C],
+  },
+  {
+    id: "p3",
+    name: "hermes-agent",
+    cwd: "D:\\WorkSpace\\Project\\python\\hermes-agent",
+    sessions: [
+      {
+        id: "s4",
+        title: "Trace gateway session restore bug",
+        time: "1d ago",
+        model: "glm-5-turbo",
+        messages: [
+          {
+            id: "m1",
+            role: "user",
+            text: "gateway 重启后会话恢复失败，查一下日志定位。",
+            state: "complete",
+            time: "09:12",
+          },
+          {
+            id: "m2",
+            role: "assistant",
+            text: "日志显示 session id 落库时被截断，修复了存储层的长度校验。",
+            state: "complete",
+            time: "09:14",
+          },
+        ],
+      },
+    ],
+  },
+];
 
 export const MOCK_MODELS = [
   { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", provider: "deepseek" },

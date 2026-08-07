@@ -87,7 +87,7 @@ export default function App(): React.JSX.Element {
           <SessionSidebar
             activeId={activeTabId ?? ""}
             onSelect={openSession}
-            onNewSession={() => openSession(MOCK_SESSIONS[MOCK_SESSIONS.length - 1]!)}
+            onNewSession={() => openSession(MOCK_SESSIONS[0]!)}
             onOpenSettings={() => setSettingsOpen(true)}
           />
         )}
