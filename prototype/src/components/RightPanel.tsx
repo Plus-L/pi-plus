@@ -1,8 +1,20 @@
-import { IconX, IconFileDiff, IconTerminal2, IconFolder, IconPlus, IconGlobe, IconChevronRight } from "@tabler/icons-react";
+import {
+  IconX,
+  IconFileDiff,
+  IconTerminal2,
+  IconFolder,
+  IconPlus,
+  IconGlobe,
+  IconChevronRight,
+  IconRobot,
+  IconClock,
+} from "@tabler/icons-react";
+
+export type SurfaceKind = "diff" | "terminal" | "files" | "browser" | "agents";
 
 export interface RightTab {
   id: string;
-  kind: "diff" | "terminal" | "files" | "browser";
+  kind: SurfaceKind;
   path?: string;
 }
 
@@ -11,14 +23,15 @@ interface Props {
   activeTab: string | null;
   onActivate: (id: string) => void;
   onClose: (id: string) => void;
-  onAddSurface: (kind: "browser" | "terminal") => void;
+  onAddSurface: (kind: SurfaceKind) => void;
 }
 
-const TAB_ICON: Record<RightTab["kind"], React.JSX.Element> = {
+const TAB_ICON: Record<SurfaceKind, React.JSX.Element> = {
   diff: <IconFileDiff size={13} />,
   terminal: <IconTerminal2 size={13} />,
   files: <IconFolder size={13} />,
   browser: <IconGlobe size={13} />,
+  agents: <IconRobot size={13} />,
 };
 
 function DiffSurface({ path }: { path: string }): React.JSX.Element {
@@ -102,9 +115,82 @@ function BrowserSurface(): React.JSX.Element {
   );
 }
 
+/** t3code AgentsPanel: fleet view of subagents — identity + activity + metrics. */
+function AgentsSurface(): React.JSX.Element {
+  const agents = [
+    {
+      name: "reviewer",
+      model: "deepseek-v4-flash",
+      status: "done" as const,
+      activity: "Reviewed diff: no blocking issues",
+      elapsed: "12s",
+      tokens: "3.2k",
+    },
+    {
+      name: "search",
+      model: "glm-5.2",
+      status: "running" as const,
+      activity: "▸ grep 'auth' in tests/",
+      elapsed: "4s",
+      tokens: "1.1k",
+    },
+    {
+      name: "executor",
+      model: "deepseek-v4-pro",
+      status: "pending" as const,
+      activity: "Queued — waiting for reviewer",
+      elapsed: "—",
+      tokens: "—",
+    },
+  ];
+
+  return (
+    <div className="flex-1 overflow-auto p-3">
+      <div className="mb-2 px-1 text-[10px] font-medium tracking-widest text-ink-600 uppercase">Subagents</div>
+      <div className="flex flex-col gap-2">
+        {agents.map((a) => (
+          <div key={a.name} className="rounded-lg border border-ink-700 bg-ink-900 px-3 py-2">
+            {/* Identity */}
+            <div className="flex items-center gap-2">
+              <IconRobot size={13} className="shrink-0 text-ink-500" />
+              <span className="text-[12px] font-medium text-ink-200">{a.name}</span>
+              <span className="truncate font-mono text-[10px] text-ink-600">{a.model}</span>
+              <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    a.status === "running" ? "bg-accent-400 animate-pulse" : a.status === "done" ? "bg-accent-600" : "bg-ink-600"
+                  }`}
+                />
+                <span className="text-[10px] text-ink-500">{a.status}</span>
+              </span>
+            </div>
+            {/* Activity */}
+            <div className="mt-1 truncate text-[11px] text-ink-400">{a.activity}</div>
+            {/* Metrics */}
+            <div className="mt-1.5 flex items-center gap-3 text-[10px] text-ink-600">
+              <span className="flex items-center gap-1">
+                <IconClock size={10} /> {a.elapsed}
+              </span>
+              <span>{a.tokens} tokens</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const PLACEHOLDER_BARS: { kind: SurfaceKind; icon: React.JSX.Element; title: string; desc: string }[] = [
+  { kind: "files", icon: <IconFolder size={15} />, title: "Files", desc: "Browse project files the agent touched" },
+  { kind: "diff", icon: <IconFileDiff size={15} />, title: "Diff", desc: "Review code changes from the latest turn" },
+  { kind: "agents", icon: <IconRobot size={15} />, title: "Agents", desc: "Monitor subagents and parallel work" },
+  { kind: "browser", icon: <IconGlobe size={15} />, title: "Browser", desc: "Preview the app the agent is building" },
+  { kind: "terminal", icon: <IconTerminal2 size={15} />, title: "Terminal", desc: "Run and inspect shell commands" },
+];
+
 /**
  * t3code RightPanelTabs pattern: right panel is a set of tabbed surfaces.
- * Diff / terminal / files can be open simultaneously, switch via tabs.
+ * Diff / terminal / files / browser / agents can be open simultaneously.
  */
 export function RightPanel({ tabs, activeTab, onActivate, onClose, onAddSurface }: Props): React.JSX.Element {
   const active = tabs.find((t) => t.id === activeTab) ?? tabs[0];
@@ -122,7 +208,9 @@ export function RightPanel({ tabs, activeTab, onActivate, onClose, onAddSurface 
             }`}
           >
             <span className={t.id === active?.id ? "text-accent-400" : ""}>{TAB_ICON[t.kind]}</span>
-            <span className="max-w-[120px] truncate">{t.kind === "diff" ? (t.path ?? "diff").split("/").pop() : t.kind}</span>
+            <span className="max-w-[120px] truncate">
+              {t.kind === "diff" ? (t.path ?? "diff").split("/").pop() : t.kind}
+            </span>
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -141,34 +229,22 @@ export function RightPanel({ tabs, activeTab, onActivate, onClose, onAddSurface 
 
       {/* Active surface, or placeholder bars when empty */}
       {tabs.length === 0 ? (
-        <div className="flex flex-1 flex-col gap-2 p-3">
-          <div className="px-1 text-[10px] font-medium tracking-widest text-ink-600 uppercase">
-            Surfaces
-          </div>
-          {/* Placeholder bars: browser + terminal (surface-colored so the
-              block reads as one coherent panel, not floating on the bg) */}
-          <button
-            onClick={() => onAddSurface("browser")}
-            className="group flex items-center gap-2.5 rounded-lg border border-ink-700 bg-ink-900 px-3 py-2.5 text-left transition-colors hover:border-ink-600 hover:bg-ink-800"
-          >
-            <IconGlobe size={15} className="shrink-0 text-ink-500" />
-            <span className="flex-1">
-              <span className="block text-[12px] font-medium text-ink-200">Browser</span>
-              <span className="block text-[11px] text-ink-600">Preview the app the agent is building</span>
-            </span>
-            <IconChevronRight size={13} className="text-ink-600 transition-transform group-hover:translate-x-0.5" />
-          </button>
-          <button
-            onClick={() => onAddSurface("terminal")}
-            className="group flex items-center gap-2.5 rounded-lg border border-ink-700 bg-ink-900 px-3 py-2.5 text-left transition-colors hover:border-ink-600 hover:bg-ink-800"
-          >
-            <IconTerminal2 size={15} className="shrink-0 text-ink-500" />
-            <span className="flex-1">
-              <span className="block text-[12px] font-medium text-ink-200">Terminal</span>
-              <span className="block text-[11px] text-ink-600">Run and inspect shell commands</span>
-            </span>
-            <IconChevronRight size={13} className="text-ink-600 transition-transform group-hover:translate-x-0.5" />
-          </button>
+        <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-3">
+          <div className="px-1 text-[10px] font-medium tracking-widest text-ink-600 uppercase">Surfaces</div>
+          {PLACEHOLDER_BARS.map((b) => (
+            <button
+              key={b.kind}
+              onClick={() => onAddSurface(b.kind)}
+              className="group flex items-center gap-2.5 rounded-lg border border-ink-700 bg-ink-900 px-3 py-2.5 text-left transition-colors hover:border-ink-600 hover:bg-ink-800"
+            >
+              <span className="shrink-0 text-ink-500">{b.icon}</span>
+              <span className="flex-1">
+                <span className="block text-[12px] font-medium text-ink-200">{b.title}</span>
+                <span className="block text-[11px] text-ink-600">{b.desc}</span>
+              </span>
+              <IconChevronRight size={13} className="text-ink-600 transition-transform group-hover:translate-x-0.5" />
+            </button>
+          ))}
         </div>
       ) : active?.kind === "diff" ? (
         <DiffSurface path={active.path ?? ""} />
@@ -178,6 +254,8 @@ export function RightPanel({ tabs, activeTab, onActivate, onClose, onAddSurface 
         <FilesSurface />
       ) : active?.kind === "browser" ? (
         <BrowserSurface />
+      ) : active?.kind === "agents" ? (
+        <AgentsSurface />
       ) : null}
     </aside>
   );

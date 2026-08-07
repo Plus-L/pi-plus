@@ -37,7 +37,7 @@ export default function App(): React.JSX.Element {
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
 
   const [rightTabs, setRightTabs] = useState<
-    { id: string; kind: "diff" | "terminal" | "files" | "browser"; path?: string }[]
+    { id: string; kind: "diff" | "terminal" | "files" | "browser" | "agents"; path?: string }[]
   >([]);
   const [activeRightTab, setActiveRightTab] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -88,7 +88,7 @@ export default function App(): React.JSX.Element {
     });
   }
 
-  function addRightSurface(kind: "browser" | "terminal"): void {
+  function addRightSurface(kind: "browser" | "terminal" | "files" | "diff" | "agents"): void {
     const id = `${kind}:${Date.now()}`;
     setRightTabs((prev) => [...prev, { id, kind }]);
     setActiveRightTab(id);
