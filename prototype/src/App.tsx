@@ -1,7 +1,14 @@
 import { useState } from "react";
 import {
+  IconLayoutSidebarLeftExpand,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarRightExpand,
+  IconLayoutSidebarRightCollapse,
+} from "@tabler/icons-react";
+import {
   MOCK_MODEL_OPTIONS,
   MOCK_MODELS,
+  MOCK_PROJECTS,
   MOCK_SESSIONS,
   type MockSession,
 } from "./mock";
@@ -13,6 +20,7 @@ import { StatusBar } from "./components/StatusBar";
 import { HomePage } from "./components/HomePage";
 import { SettingsOverlay } from "./components/SettingsOverlay";
 import { ModelPicker } from "./components/ModelPicker";
+import { OpenMenu } from "./components/OpenMenu";
 
 interface OpenTab {
   sessionId: string;
@@ -102,11 +110,16 @@ export default function App(): React.JSX.Element {
           <div className="flex w-9 shrink-0 flex-col items-center border-r border-neutral-800 bg-[#0f1115] py-2">
             <button
               onClick={() => setLeftCollapsed(false)}
-              className="flex h-7 w-7 items-center justify-center rounded text-neutral-500 hover:bg-neutral-800 hover:text-neutral-200"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
               title="Expand sidebar"
+              aria-pressed={false}
             >
-              <span className="text-[13px]">»</span>
+              <IconLayoutSidebarLeftExpand size={14} />
             </button>
+            <div className="mt-1 h-px w-4 bg-neutral-800" />
+            <span className="mt-1 text-[9px] tracking-widest text-neutral-700 uppercase" style={{ writingMode: "vertical-rl" }}>
+              Sessions
+            </span>
           </div>
         )}
 
@@ -114,15 +127,24 @@ export default function App(): React.JSX.Element {
         <main className="relative flex min-w-0 flex-1 flex-col">
           {/* Tab bar (t3code thread tabs) */}
           <div className="flex items-center border-b border-neutral-800 bg-[#0f1115]">
-            {tabs.length === 0 && (
-              <button
-                onClick={() => setLeftCollapsed((v) => !v)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center border-r border-neutral-800 text-neutral-500 hover:bg-neutral-800 hover:text-neutral-200"
-                title={leftCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              >
-                <span className="text-[12px]">{leftCollapsed ? "»" : "«"}</span>
-              </button>
-            )}
+            {/* Sidebar toggle (t3code SidebarTrigger) — always visible at the left edge */}
+            <button
+              onClick={() => setLeftCollapsed((v) => !v)}
+              className="flex h-8 w-8 shrink-0 items-center justify-center border-r border-neutral-800 text-neutral-500 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
+              title={leftCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-pressed={!leftCollapsed}
+            >
+              {leftCollapsed ? <IconLayoutSidebarLeftExpand size={14} /> : <IconLayoutSidebarLeftCollapse size={14} />}
+            </button>
+            {/* Open picker (t3code OpenInPicker) */}
+            <div className="flex shrink-0 items-center border-r border-neutral-800 px-2">
+              <OpenMenu
+                cwd={
+                  MOCK_PROJECTS.find((p) => p.sessions.some((s) => s.id === activeTabId))?.cwd ??
+                  "D:\\WorkSpace\\Project\\demo"
+                }
+              />
+            </div>
             {tabs.map((t) => {
               const s = MOCK_SESSIONS.find((x) => x.id === t.sessionId);
               return (
@@ -146,12 +168,14 @@ export default function App(): React.JSX.Element {
                 </div>
               );
             })}
+            <div className="flex-1" />
             <button
               onClick={() => setRightCollapsed((v) => !v)}
-              className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center border-l border-neutral-800 text-neutral-500 hover:bg-neutral-800 hover:text-neutral-200"
+              className="flex h-8 w-8 shrink-0 items-center justify-center border-l border-neutral-800 text-neutral-500 hover:bg-neutral-800 hover:text-neutral-200"
               title={rightCollapsed ? "Expand right panel" : "Collapse right panel"}
+              aria-pressed={!rightCollapsed}
             >
-              <span className="text-[12px]">{rightCollapsed ? "«" : "»"}</span>
+              {rightCollapsed ? <IconLayoutSidebarRightExpand size={14} /> : <IconLayoutSidebarRightCollapse size={14} />}
             </button>
           </div>
 
