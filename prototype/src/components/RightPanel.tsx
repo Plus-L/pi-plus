@@ -110,7 +110,7 @@ export function RightPanel({ tabs, activeTab, onActivate, onClose, onAddSurface 
   const active = tabs.find((t) => t.id === activeTab) ?? tabs[0];
 
   return (
-    <aside className="flex w-full shrink-0 flex-col border-l border-ink-700 bg-ink-900">
+    <aside className="flex w-full shrink-0 flex-col border-l border-ink-700 bg-ink-950">
       {/* Tab bar */}
       <div className="flex items-center border-b border-ink-700 bg-ink-950">
         {tabs.map((t) => (
@@ -145,10 +145,11 @@ export function RightPanel({ tabs, activeTab, onActivate, onClose, onAddSurface 
           <div className="px-1 text-[10px] font-medium tracking-widest text-ink-600 uppercase">
             Surfaces
           </div>
-          {/* Placeholder bars: browser + terminal */}
+          {/* Placeholder bars: browser + terminal (surface-colored so the
+              block reads as one coherent panel, not floating on the bg) */}
           <button
             onClick={() => onAddSurface("browser")}
-            className="group flex items-center gap-2.5 rounded-lg border border-ink-700 px-3 py-2.5 text-left transition-colors hover:border-ink-600 hover:bg-ink-700/30"
+            className="group flex items-center gap-2.5 rounded-lg border border-ink-700 bg-ink-900 px-3 py-2.5 text-left transition-colors hover:border-ink-600 hover:bg-ink-800"
           >
             <IconGlobe size={15} className="shrink-0 text-ink-500" />
             <span className="flex-1">
@@ -159,7 +160,7 @@ export function RightPanel({ tabs, activeTab, onActivate, onClose, onAddSurface 
           </button>
           <button
             onClick={() => onAddSurface("terminal")}
-            className="group flex items-center gap-2.5 rounded-lg border border-ink-700 px-3 py-2.5 text-left transition-colors hover:border-ink-600 hover:bg-ink-700/30"
+            className="group flex items-center gap-2.5 rounded-lg border border-ink-700 bg-ink-900 px-3 py-2.5 text-left transition-colors hover:border-ink-600 hover:bg-ink-800"
           >
             <IconTerminal2 size={15} className="shrink-0 text-ink-500" />
             <span className="flex-1">
