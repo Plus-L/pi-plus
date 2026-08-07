@@ -1,17 +1,18 @@
-import { IconPlus, IconSparkles, IconStack2 } from "@tabler/icons-react";
+import { IconPlus, IconSparkles, IconStack2, IconSettings, IconFolderOpen } from "@tabler/icons-react";
 import { MOCK_SESSIONS, type MockSession } from "../mock";
 
 interface Props {
   activeId: string;
   onSelect: (s: MockSession) => void;
   onNewSession: () => void;
+  onOpenSettings: () => void;
 }
 
 /**
- * Left rail: session list only. Model picker + context meter live in the
- * bottom status bar (user feedback: keep the sidebar about sessions).
+ * Left rail: session list. Settings entry pinned to the bottom (t3code
+ * sidebar pattern: nav bottom holds app-level actions).
  */
-export function SessionSidebar({ activeId, onSelect, onNewSession }: Props): React.JSX.Element {
+export function SessionSidebar({ activeId, onSelect, onNewSession, onOpenSettings }: Props): React.JSX.Element {
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-neutral-800 bg-[#0f1115]">
       {/* Brand + new session */}
@@ -56,12 +57,19 @@ export function SessionSidebar({ activeId, onSelect, onNewSession }: Props): Rea
         ))}
       </div>
 
-      {/* Bottom: workspace info (lightweight, not controls) */}
-      <div className="border-t border-neutral-800 px-4 py-3">
-        <div className="flex items-center gap-1.5 text-[11px] text-neutral-500">
-          <span className="h-1.5 w-1.5 rounded-full bg-neutral-600" />
+      {/* Bottom: workspace + settings (t3code sidebar footer pattern) */}
+      <div className="border-t border-neutral-800 px-2 py-2">
+        <div className="flex items-center gap-1.5 px-2 pb-1.5 text-[11px] text-neutral-500">
+          <IconFolderOpen size={11} className="shrink-0 text-neutral-600" />
           <span className="truncate">D:\WorkSpace\Project\demo</span>
         </div>
+        <button
+          onClick={onOpenSettings}
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[12px] text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
+        >
+          <IconSettings size={13} />
+          Settings
+        </button>
       </div>
     </aside>
   );

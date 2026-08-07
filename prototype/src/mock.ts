@@ -1,6 +1,8 @@
 // Mock data for the V2 prototype — a realistic agent session demonstrating
 // every UI capability: thinking collapsible, tool cards, file diff, session list.
 
+import type { ModelOption } from "./components/ModelPicker";
+
 export interface MockTool {
   id: string;
   name: "read" | "write" | "bash" | "edit" | "grep";
@@ -153,4 +155,30 @@ export const MOCK_MODELS = [
   { id: "deepseek-v4-flash", label: "DeepSeek V4 Flash", provider: "deepseek" },
   { id: "glm-5.2", label: "GLM 5.2", provider: "zai-coding-cn" },
   { id: "glm-5-turbo", label: "GLM 5 Turbo", provider: "zai-coding-cn" },
+];
+
+export const MOCK_MODEL_OPTIONS: ModelOption[] = [
+  {
+    provider: "deepseek",
+    models: [
+      { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", context: "1M tokens" },
+      { id: "deepseek-v4-flash", label: "DeepSeek V4 Flash", context: "1M tokens" },
+    ],
+  },
+  {
+    provider: "zai-coding-cn",
+    models: [
+      { id: "glm-5.2", label: "GLM 5.2", context: "1M tokens" },
+      { id: "glm-5-turbo", label: "GLM 5 Turbo", context: "200K tokens" },
+      { id: "glm-4.7", label: "GLM 4.7", context: "200K tokens" },
+    ],
+  },
+  {
+    provider: "zai-cn-gildata",
+    models: [{ id: "qwen2.5-coder:7b", label: "Qwen2.5 Coder 7B", context: "128K tokens" }],
+  },
+  {
+    provider: "xh_local",
+    models: [{ id: "deepseek-ai/DeepSeek-V4-Flash-DSpark", label: "DeepSeek V4 Flash (DSpark)", context: "1M tokens" }],
+  },
 ];
