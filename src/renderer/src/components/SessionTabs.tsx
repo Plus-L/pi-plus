@@ -1,0 +1,67 @@
+import { IconPlus, IconX } from "@tabler/icons-react";
+
+export interface SessionTabItem {
+	id: string;
+	title: string;
+}
+
+interface Props {
+	tabs: SessionTabItem[];
+	activeId: string | null;
+	onActivate: (id: string) => void;
+	onClose: (id: string) => void;
+	onNew: () => void;
+}
+
+/** Cap a title to 10 chars + ellipsis. */
+function truncate10(s: string): string {
+	return s.length > 10 ? `${s.slice(0, 10)}…` : s;
+}
+
+/**
+ * Center conversation tab strip — one tab per open session. Calm product UI
+ * per design-taste-frontend: hairline borders, single accent for the active
+ * tab, tiny controls. Mirrors the right-panel tab language.
+ */
+export function SessionTabs({
+	tabs,
+	activeId,
+	onActivate,
+	onClose,
+	onNew,
+}: Props): React.JSX.Element {
+	return (
+		<div className="flex shrink-0 items-center border-b border-ink-700 bg-ink-900 px-1">
+			{tabs.map((t) => (
+				<div
+					key={t.id}
+					onClick={() => onActivate(t.id)}
+					className={`group flex cursor-pointer items-center gap-1.5 border-r border-ink-700 py-1.5 pl-3 pr-2 text-[11px] transition-colors ${
+						t.id === activeId
+							? "bg-ink-950 text-ink-100 shadow-[inset_0_1px_0_0_var(--color-accent-400)]"
+							: "text-ink-500 hover:bg-ink-800 hover:text-ink-300"
+					}`}
+				>
+					<span className="truncate">{truncate10(t.title)}</span>
+					<button
+						onClick={(e) => {
+							e.stopPropagation();
+							onClose(t.id);
+						}}
+						className="rounded p-0.5 text-ink-600 opacity-0 transition-opacity group-hover:opacity-100 hover:text-ink-300"
+						title="Close tab"
+					>
+						<IconX size={11} />
+					</button>
+				</div>
+			))}
+			<button
+				onClick={onNew}
+				className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] text-ink-500 transition-colors hover:text-ink-300"
+				title="New session tab"
+			>
+				<IconPlus size={12} />
+			</button>
+		</div>
+	);
+}
