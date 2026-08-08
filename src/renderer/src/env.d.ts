@@ -2,51 +2,61 @@ import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 /** Minimal local shapes — isolate renderer from pi package types. */
 export interface SessionInfo {
-  path: string;
-  name: string;
-  cwd?: string;
-  updatedAt: number;
-  messageCount?: number;
+	path: string;
+	name: string;
+	cwd?: string;
+	updatedAt: number;
+	messageCount?: number;
 }
 
 export interface AvailableModel {
-  provider: string;
-  id: string;
-  contextWindow: number;
+	provider: string;
+	id: string;
+	contextWindow: number;
 }
 
 export interface SessionStats {
-  contextUsage?: { percent: number | null; tokens: number | null; contextWindow: number };
+	contextUsage?: {
+		percent: number | null;
+		tokens: number | null;
+		contextWindow: number;
+	};
 }
 
 /** Matches the api object exposed in src/preload/index.ts. */
 export interface PiDockApi {
-  start: (cwd: string) => Promise<unknown>;
-  getHomeDir: () => Promise<string>;
-  prompt: (message: string) => Promise<unknown>;
-  steer: (message: string) => Promise<unknown>;
-  followUp: (message: string) => Promise<unknown>;
-  abort: () => Promise<unknown>;
-  newSession: () => Promise<unknown>;
-  getState: () => Promise<unknown>;
-  getMessages: () => Promise<unknown>;
-  getSessionStats: () => Promise<SessionStats>;
-  listSessions: () => Promise<Array<{ path: string; name: string; updatedAt: number }>>;
-  listAllSessions: () => Promise<SessionInfo[]>;
-  switchSession: (sessionPath: string) => Promise<unknown>;
-  getAvailableModels: () => Promise<AvailableModel[]>;
-  setModel: (provider: string, modelId: string) => Promise<unknown>;
-  getAvailableThinkingLevels: () => Promise<string[]>;
-  setThinkingLevel: (level: string) => Promise<unknown>;
-  openPath: (path: string) => Promise<string>;
-  readFile: (path: string) => Promise<{ ok: true; content: string } | { ok: false; error: string }>;
-  onEvent: (listener: (event: JsonAgentSessionEvent) => void) => () => void;
+	start: (cwd: string) => Promise<unknown>;
+	getHomeDir: () => Promise<string>;
+	prompt: (message: string) => Promise<unknown>;
+	steer: (message: string) => Promise<unknown>;
+	followUp: (message: string) => Promise<unknown>;
+	abort: () => Promise<unknown>;
+	newSession: () => Promise<unknown>;
+	getState: () => Promise<unknown>;
+	getMessages: () => Promise<unknown>;
+	getSessionStats: () => Promise<SessionStats>;
+	listSessions: () => Promise<
+		Array<{ path: string; name: string; updatedAt: number }>
+	>;
+	listAllSessions: () => Promise<SessionInfo[]>;
+	switchSession: (sessionPath: string) => Promise<unknown>;
+	getAvailableModels: () => Promise<AvailableModel[]>;
+	setModel: (provider: string, modelId: string) => Promise<unknown>;
+	getAvailableThinkingLevels: () => Promise<string[]>;
+	setThinkingLevel: (level: string) => Promise<unknown>;
+	openPath: (path: string) => Promise<string>;
+	readFile: (
+		path: string,
+	) => Promise<{ ok: true; content: string } | { ok: false; error: string }>;
+	// Frameless-window controls.
+	minimizeWindow: () => void;
+	toggleMaximizeWindow: () => void;
+	closeWindow: () => void;
+	onEvent: (listener: (event: JsonAgentSessionEvent) => void) => () => void;
 }
 
 declare global {
-  interface Window {
-    pi: PiDockApi;
-  }
+	interface Window {
+		pi: PiDockApi;
+	}
 }
-
-export {};
