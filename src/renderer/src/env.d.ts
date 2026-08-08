@@ -1,5 +1,24 @@
 import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
+/** Minimal local shapes — isolate renderer from pi package types. */
+export interface SessionInfo {
+  path: string;
+  name: string;
+  cwd?: string;
+  updatedAt: number;
+  messageCount?: number;
+}
+
+export interface AvailableModel {
+  provider: string;
+  id: string;
+  contextWindow: number;
+}
+
+export interface SessionStats {
+  contextUsage?: { percent: number | null; tokens: number | null; contextWindow: number };
+}
+
 /** Matches the api object exposed in src/preload/index.ts. */
 export interface PiDockApi {
   start: (cwd: string) => Promise<unknown>;
@@ -11,10 +30,15 @@ export interface PiDockApi {
   newSession: () => Promise<unknown>;
   getState: () => Promise<unknown>;
   getMessages: () => Promise<unknown>;
+  getSessionStats: () => Promise<SessionStats>;
   listSessions: () => Promise<Array<{ path: string; name: string; updatedAt: number }>>;
+  listAllSessions: () => Promise<SessionInfo[]>;
   switchSession: (sessionPath: string) => Promise<unknown>;
-  getAvailableModels: () => Promise<Array<{ provider: string; id: string; contextWindow: number }>>;
+  getAvailableModels: () => Promise<AvailableModel[]>;
   setModel: (provider: string, modelId: string) => Promise<unknown>;
+  getAvailableThinkingLevels: () => Promise<string[]>;
+  setThinkingLevel: (level: string) => Promise<unknown>;
+  openPath: (path: string) => Promise<string>;
   readFile: (path: string) => Promise<{ ok: true; content: string } | { ok: false; error: string }>;
   onEvent: (listener: (event: JsonAgentSessionEvent) => void) => () => void;
 }

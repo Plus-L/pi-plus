@@ -16,10 +16,14 @@ const api = {
   newSession: () => ipcRenderer.invoke("pi:newSession"),
   getState: () => ipcRenderer.invoke("pi:getState"),
   getMessages: () => ipcRenderer.invoke("pi:getMessages"),
+  getSessionStats: () => ipcRenderer.invoke("pi:getSessionStats"),
   listSessions: () => ipcRenderer.invoke("pi:listSessions"),
+  listAllSessions: () => ipcRenderer.invoke("pi:listAllSessions"),
   switchSession: (sessionPath: string) => ipcRenderer.invoke("pi:switchSession", sessionPath),
   getAvailableModels: () => ipcRenderer.invoke("pi:getAvailableModels"),
   setModel: (provider: string, modelId: string) => ipcRenderer.invoke("pi:setModel", provider, modelId),
+  getAvailableThinkingLevels: () => ipcRenderer.invoke("pi:getAvailableThinkingLevels"),
+  setThinkingLevel: (level: string) => ipcRenderer.invoke("pi:setThinkingLevel", level),
   readFile: (path: string) => ipcRenderer.invoke("pi:readFile", path),
   onEvent: (listener: (event: JsonAgentSessionEvent) => void) => {
     const handler = (_e: unknown, event: JsonAgentSessionEvent) => listener(event);

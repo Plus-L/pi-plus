@@ -1,8 +1,9 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, shell } from "electron";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { RpcClient } from "@earendil-works/pi-coding-agent";
+import { RpcClient, SessionManager } from "@earendil-works/pi-coding-agent";
+import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
@@ -83,8 +84,7 @@ function teardown(): void {
   if (c) void c.stop();
 }
 
-/**
- * List historical sessions for the current project. Sessions live as
+/** List historical sessions for the current project. Sessions live as
  * `<sessionId>.jsonl` files next to the current session file (the directory
  * encodes the cwd). Header lines carry name/createdAt when present.
  */
@@ -116,6 +116,24 @@ async function listSessions(): Promise<Array<{ path: string; name: string; updat
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+/** List ALL sessions across every project (cwd-encoded dirs), with cwd + count. */
+async function listAllSessions(): Promise<
+  Array<{ path: string; name: string; cwd: string; updatedAt: number; messageCount: number }>
+> {
+  try {
+    const infos = await SessionManager.listAll();
+    return infos.map((s) => ({
+      path: s.path,
+      name: s.name || s.firstMessage.slice(0, 60) || basename(s.path, ".jsonl"),
+      cwd: s.cwd,
+      updatedAt: s.modified.getTime(),
+      messageCount: s.messageCount,
+    }));
+  } catch {
+    return [];
+  }
+}
+
 /** Resolve the session directory from the running client's current session file. */
 async function sessionDirOf(c: RpcClient | null): Promise<string | null> {
   if (!c) return null;
@@ -139,10 +157,15 @@ app.whenReady().then(() => {
   ipcMain.handle("pi:newSession", () => client?.newSession());
   ipcMain.handle("pi:getState", () => client?.getState());
   ipcMain.handle("pi:getMessages", () => client?.getMessages());
+  ipcMain.handle("pi:getSessionStats", () => client?.getSessionStats());
   ipcMain.handle("pi:listSessions", () => listSessions());
+  ipcMain.handle("pi:listAllSessions", () => listAllSessions());
   ipcMain.handle("pi:switchSession", (_e, sessionPath: string) => client?.switchSession(sessionPath));
   ipcMain.handle("pi:getAvailableModels", () => client?.getAvailableModels());
   ipcMain.handle("pi:setModel", (_e, provider: string, modelId: string) => client?.setModel(provider, modelId));
+  ipcMain.handle("pi:getAvailableThinkingLevels", () => client?.getAvailableThinkingLevels());
+  ipcMain.handle("pi:setThinkingLevel", (_e, level: string) => client?.setThinkingLevel(level as ThinkingLevel));
+  ipcMain.handle("pi:openPath", (_e, path: string) => shell.openPath(path));
   ipcMain.handle("pi:readFile", (_e, path: string) => {
     try {
       return { ok: true as const, content: readFileSync(path, "utf8") };
