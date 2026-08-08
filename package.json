@@ -1,10 +1,10 @@
 {
-  "name": "pi-desk-gui",
+  "name": "pi-plus",
   "version": "0.1.0",
   "description": "Desktop GUI for the pi coding agent (Electron + React + Vite).",
   "main": "./out/main/index.js",
   "type": "module",
-  "author": "pi-desk-gui",
+  "author": "pi-plus",
   "license": "MIT",
   "scripts": {
     "dev": "electron-vite dev",

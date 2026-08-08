@@ -3,3 +3,14 @@ out/
 dist/
 *.log
 .DS_Store
+
+# agent harness tooling (not part of the app)
+.agents/
+.playwright-mcp/
+.workbuddy/
+
+# build artifacts + throwaway captures
+*.tsbuildinfo
+*.err
+proto-*.png
+skills-lock.json
