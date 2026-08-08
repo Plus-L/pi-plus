@@ -29,6 +29,9 @@ const api = {
 	setThinkingLevel: (level: string) =>
 		ipcRenderer.invoke("pi:setThinkingLevel", level),
 	readFile: (path: string) => ipcRenderer.invoke("pi:readFile", path),
+	selectDirectory: () => ipcRenderer.invoke("pi:selectDirectory"),
+	getCommands: () => ipcRenderer.invoke("pi:getCommands"),
+	reload: () => ipcRenderer.invoke("pi:reload"),
 	// Frameless-window controls (fire-and-forget).
 	minimizeWindow: () => ipcRenderer.send("win:minimize"),
 	toggleMaximizeWindow: () => ipcRenderer.send("win:toggleMaximize"),

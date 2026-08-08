@@ -19,17 +19,31 @@ import { ModelPicker, type ModelInfo } from "./components/ModelPicker";
 import { ResizablePanel } from "./components/ResizablePanel";
 import {
 	applyTranscriptEvent,
+	appendUserMessage,
 	buildTranscriptFromMessages,
+	cloneTranscript,
+	confirmPendingUser,
 	createTranscriptState,
 	groupBlocks,
 	type TranscriptState,
 } from "./transcript";
-import type { SessionStats } from "./env";
+import type { SessionStats, RpcCommandInfo } from "./env";
+import { applyTheme, loadTheme, type ThemeId } from "./themes";
+import {
+	loadWorkingStyle,
+	saveWorkingStyle,
+	WorkingIndicator,
+	type WorkingStyleId,
+} from "./components/WorkingIndicator";
+import { InitializingIndicator } from "./components/InitializingIndicator";
 
 const CWD_KEY = "pi-plus:cwd";
 const RECENT_KEY = "pi-plus:recent";
 const FALLBACK_CWD = "~";
 const MAX_RECENT = 5;
+
+/** Modifier label for shortcut hints — ⌘ on macOS, Ctrl elsewhere. */
+const mod = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl+";
 
 /** One open conversation in the center tab strip (each tab = one session). */
 interface ConversationTab {
@@ -38,6 +52,10 @@ interface ConversationTab {
 	sessionPath: string | null; // null = brand-new / unsaved tab
 	transcript: TranscriptState;
 	input: string;
+	/** True while the session is being created/switched — shows the "pi Initializing…" animation. */
+	initializing?: boolean;
+	/** Brand-new tab (new session): stays on Home, unbound, until its first prompt. */
+	fresh?: boolean;
 }
 
 let tabSeq = 0;
@@ -79,6 +97,9 @@ function pushRecent(cwd: string): string[] {
 }
 
 export default function App(): React.JSX.Element {
+	const [theme, setTheme] = useState<ThemeId>(loadTheme);
+	const [workingStyle, setWorkingStyle] =
+		useState<WorkingStyleId>(loadWorkingStyle);
 	const [cwd, setCwd] = useState(loadCwd);
 	const [recentDirs, setRecentDirs] = useState<string[]>(loadRecent);
 	const [engineStatus, setEngineStatus] = useState<EngineStatus>("idle");
@@ -101,6 +122,7 @@ export default function App(): React.JSX.Element {
 	const [contextUsage, setContextUsage] = useState<number | null>(null);
 
 	const [sessions, setSessions] = useState<SessionInfo[]>([]);
+	const [commands, setCommands] = useState<RpcCommandInfo[]>([]);
 
 	// Multi-tab: one open conversation per tab (each = one session).
 	const [tabs, setTabs] = useState<ConversationTab[]>([]);
@@ -115,7 +137,7 @@ export default function App(): React.JSX.Element {
 	const [settingsOpen, setSettingsOpen] = useState(false);
 
 	const [leftCollapsed, setLeftCollapsed] = useState(false);
-	const [rightCollapsed, setRightCollapsed] = useState(false);
+	const [rightCollapsed, setRightCollapsed] = useState(true);
 	const [rightTabs, setRightTabs] = useState<RightTab[]>([]);
 	const [activeRightTab, setActiveRightTab] = useState<string | null>(null);
 
@@ -125,6 +147,14 @@ export default function App(): React.JSX.Element {
 	const startedRef = useRef(false);
 	const activeTabIdRef = useRef<string | null>(null);
 	activeTabIdRef.current = activeTabId;
+	// Latest values read by the window-level key handler (registered once).
+	const runningRef = useRef(running);
+	runningRef.current = running;
+	const rightCollapsedRef = useRef(rightCollapsed);
+	rightCollapsedRef.current = rightCollapsed;
+	// Double-Escape guard: two presses within 400ms stop the run (avoids
+	// accidental stops from a stray single ESC).
+	const lastEscapeRef = useRef(0);
 
 	// ------------------------------------------------------------------
 	// Tab helpers
@@ -138,23 +168,22 @@ export default function App(): React.JSX.Element {
 		});
 	}
 
-	/** Add a tab (or focus it if it already exists for this session). */
+	/** Add a tab (or focus it if it already exists for this session); returns the tab id. */
 	function openOrFocusTab(
 		make: () => Omit<ConversationTab, "id">,
 		dedupeBy?: string,
-	): void {
-		setTabs((prev) => {
-			if (dedupeBy) {
-				const existing = prev.find((t) => t.sessionPath === dedupeBy);
-				if (existing) {
-					setActiveTabId(existing.id);
-					return prev;
-				}
+	): string | null {
+		if (dedupeBy) {
+			const existing = tabs.find((t) => t.sessionPath === dedupeBy);
+			if (existing) {
+				setActiveTabId(existing.id);
+				return existing.id;
 			}
-			const tab: ConversationTab = { id: nextTabId(), ...make() };
-			setActiveTabId(tab.id);
-			return [...prev, tab];
-		});
+		}
+		const tab: ConversationTab = { id: nextTabId(), ...make() };
+		setTabs((prev) => [...prev, tab]);
+		setActiveTabId(tab.id);
+		return tab.id;
 	}
 
 	function closeTab(id: string): void {
@@ -189,9 +218,40 @@ export default function App(): React.JSX.Element {
 				sessionFile?: string;
 			} | null;
 			if (st?.sessionFile) {
+				// Skip fresh tabs (brand-new, showing Home): binding a sessionPath
+				// would flip them into the thread view before the first prompt.
 				const id = activeTabIdRef.current;
-				if (id) patchTab(id, { sessionPath: st.sessionFile });
+				if (id) {
+					setTabs((prev) =>
+						prev.some((t) => t.id === id && t.fresh)
+							? prev
+							: prev.map((t) =>
+									t.id === id
+										? { ...t, sessionPath: st.sessionFile ?? null }
+										: t,
+								),
+					);
+				}
 			}
+		} catch {
+			/* ignore */
+		}
+	}
+
+	async function refreshCommands(): Promise<void> {
+		try {
+			const list = await window.pi.getCommands();
+			setCommands(list);
+		} catch {
+			/* ignore */
+		}
+	}
+
+	/** /reload — re-spawn the engine, then re-fetch its command list. */
+	async function handleReload(): Promise<void> {
+		try {
+			await window.pi.reload();
+			await refreshCommands();
 		} catch {
 			/* ignore */
 		}
@@ -246,7 +306,12 @@ export default function App(): React.JSX.Element {
 			}
 			setRecentDirs(pushRecent(resolved));
 			setEngineStatus("connected");
-			await Promise.all([refreshSessions(), refreshModels(), refreshStats()]);
+			await Promise.all([
+				refreshSessions(),
+				refreshModels(),
+				refreshStats(),
+				refreshCommands(),
+			]);
 		} catch (e) {
 			setEngineStatus("error");
 			setEngineError(e instanceof Error ? e.message : String(e));
@@ -260,6 +325,52 @@ export default function App(): React.JSX.Element {
 		void startEngine(loadCwd());
 	}, []);
 
+	// Apply + persist the active theme on the document root.
+	useEffect(() => {
+		applyTheme(theme);
+	}, [theme]);
+
+	// Persist the selected working-indicator style.
+	useEffect(() => {
+		saveWorkingStyle(workingStyle);
+	}, [workingStyle]);
+
+	// App-level keyboard shortcuts (mirror pi TUI app commands). Registered
+	// once; reads latest values via refs so handlers stay fresh. Ignored while
+	// the user is typing in the composer (a focused textarea still gets combos
+	// like Cmd+N, but plain keys never reach here as globals).
+	useEffect(() => {
+		if (!window.pi) return;
+		const onKey = (e: KeyboardEvent): void => {
+			const mod = e.metaKey || e.ctrlKey;
+			if (mod && !e.shiftKey && !e.altKey) {
+				if (e.key.toLowerCase() === "n") {
+					e.preventDefault();
+					void handleNewSession();
+				} else if (e.key.toLowerCase() === "p") {
+					e.preventDefault();
+					setModelPickerOpen(true);
+				} else if (e.key === ",") {
+					e.preventDefault();
+					setSettingsOpen(true);
+				} else if (e.key.toLowerCase() === "b") {
+					e.preventDefault();
+					setRightCollapsed((v) => !v);
+				}
+				return;
+			}
+			if (e.key === "Escape" && runningRef.current) {
+				const now = Date.now();
+				if (now - lastEscapeRef.current <= 400) {
+					handleStop();
+				}
+				lastEscapeRef.current = now;
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, []);
+
 	// Subscribe to agent events -> drive the active tab's transcript + running.
 	// Guarded: window.pi exists only inside Electron (injected by preload);
 	// a bare-browser preview of the renderer should still render the UI.
@@ -270,22 +381,28 @@ export default function App(): React.JSX.Element {
 				const id = activeTabIdRef.current;
 				return prev.map((t) => {
 					if (t.id !== id) return t;
-					const next: TranscriptState = {
-						blocks: t.transcript.blocks.slice(),
-						assistantIndex: t.transcript.assistantIndex,
-						lastAssistantMessageIndex: t.transcript.lastAssistantMessageIndex,
-						draft: {
-							textByIndex: new Map(t.transcript.draft.textByIndex),
-							thinkingByIndex: new Map(t.transcript.draft.thinkingByIndex),
-						},
-					};
+					const next = cloneTranscript(t.transcript);
+					// The user's prompt was already rendered optimistically on send; the
+					// engine echoes it back via message_start. Confirm the pending block
+					// instead of pushing a duplicate.
+					const isUserStart =
+						event.type === "message_start" &&
+						(event.message as { role?: string })?.role === "user";
+					if (isUserStart && confirmPendingUser(next)) {
+						return { ...t, transcript: next };
+					}
 					applyTranscriptEvent(next, event);
 					return { ...t, transcript: next };
 				});
 			});
 			if (event.type === "agent_start") setRunning(true);
-			else if (event.type === "agent_settled" || event.type === "agent_end")
-				setRunning(false);
+			// `running` spans agent_start → agent_settled. agent_end is NOT the end
+			// of the turn: auto-retry / compaction / queued follow-ups re-emit
+			// agent_start after it, so resetting running there flickers the
+			// indicator and lets the user send into a busy engine (which rejects
+			// with "Agent is already processing"). agent_settled fires only when
+			// the whole turn (incl. retries) is done.
+			else if (event.type === "agent_settled") setRunning(false);
 		});
 		return unsub;
 	}, []);
@@ -315,32 +432,68 @@ export default function App(): React.JSX.Element {
 	// Session actions
 	// ------------------------------------------------------------------
 
-	function startFrom(cwdArg: string): void {
-		openOrFocusTab(() => ({
+	async function startFrom(cwdArg: string): Promise<void> {
+		// Open the tab immediately with the init animation, then either bind the
+		// already-running engine (same cwd) or boot it in the new directory.
+		const id = openOrFocusTab(() => ({
 			title: "New session",
 			sessionPath: null,
 			transcript: createTranscriptState(),
 			input: "",
+			initializing: true,
 		}));
-		void startEngine(cwdArg);
+		try {
+			if (engineReady && cwdArg === cwd) {
+				// Engine already runs in this directory — just bind its current session.
+				const st = (await window.pi.getState()) as {
+					sessionFile?: string;
+				} | null;
+				if (st?.sessionFile) patchTab(id, { sessionPath: st.sessionFile });
+				await refreshSessions();
+			} else {
+				await startEngine(cwdArg);
+			}
+		} finally {
+			if (id) patchTab(id, { initializing: false });
+		}
 	}
 
 	async function handleNewSession(): Promise<void> {
+		// Open the tab immediately with the init animation, then create the
+		// session in the background — no dead wait with zero feedback.
+		const id = openOrFocusTab(() => ({
+			title: "New session",
+			sessionPath: null,
+			transcript: createTranscriptState(),
+			input: "",
+			initializing: true,
+			fresh: true,
+		}));
 		try {
 			await window.pi.newSession();
-			openOrFocusTab(() => ({
-				title: "New session",
-				sessionPath: null,
-				transcript: createTranscriptState(),
-				input: "",
-			}));
 			await refreshSessions();
+			if (id) patchTab(id, { initializing: false });
 		} catch (e) {
+			if (id) patchTab(id, { initializing: false });
 			setEngineError(e instanceof Error ? e.message : String(e));
 		}
 	}
 
 	async function handleSwitchSession(sessionPath: string): Promise<void> {
+		// Open/focus the tab immediately with the init animation, then load the
+		// history in the background — no dead wait with zero feedback.
+		const session = sessions.find((s) => s.path === sessionPath);
+		const id = openOrFocusTab(
+			() => ({
+				title: session?.name ?? "Session",
+				sessionPath,
+				transcript: createTranscriptState(),
+				input: "",
+				initializing: true,
+			}),
+			sessionPath,
+		);
+		if (id) patchTab(id, { initializing: true });
 		try {
 			await window.pi.switchSession(sessionPath);
 			// Rebuild historical transcript from stored messages.
@@ -351,26 +504,70 @@ export default function App(): React.JSX.Element {
 			} catch {
 				built = createTranscriptState();
 			}
-			const session = sessions.find((s) => s.path === sessionPath);
-			openOrFocusTab(
-				() => ({
-					title: session?.name ?? "Session",
-					sessionPath,
-					transcript: built,
-					input: "",
-				}),
-				sessionPath,
-			);
+			if (id) patchTab(id, { transcript: built, initializing: false });
 			await Promise.all([refreshSessions(), refreshStats()]);
 		} catch (e) {
+			if (id) patchTab(id, { initializing: false });
 			setEngineError(e instanceof Error ? e.message : String(e));
 		}
 	}
 
-	function handleSend(text: string): void {
-		if (!text || engineStatus !== "connected" || !activeTab) return;
-		patchTab(activeTab.id, { input: "" });
+	async function handleSend(text: string): Promise<void> {
+		if (!text || engineStatus !== "connected" || running) return;
+		let id: string | null = activeTab?.id ?? null;
+		const transcript = activeTab?.transcript ?? null;
+		if (!id) {
+			// Home (no tab yet): open one bound to the engine's current session,
+			// then send into it. Optimistic draft is empty here, so there is no
+			// pending block to preserve.
+			id = openOrFocusTab(() => ({
+				title: "New session",
+				sessionPath: null,
+				transcript: createTranscriptState(),
+				input: "",
+				initializing: true,
+			}));
+			try {
+				const st = (await window.pi.getState()) as {
+					sessionFile?: string;
+				} | null;
+				if (st?.sessionFile) patchTab(id, { sessionPath: st.sessionFile });
+				if (id) patchTab(id, { initializing: false });
+			} catch (e) {
+				if (id) patchTab(id, { initializing: false });
+				setEngineError(e instanceof Error ? e.message : String(e));
+				return;
+			}
+		}
+		if (!id || !transcript) return;
+		// Fresh tab (new session still on Home): the first prompt binds it to the
+		// engine's current session and flips it into the thread view.
+		const isFresh = activeTab?.fresh ?? false;
+		// Optimistic: render the user's prompt instantly (before the engine
+		// echoes it back over IPC) so the right column updates with no lag. The
+		// block is marked pending and confirmed when message_start arrives.
+		const next = cloneTranscript(transcript);
+		appendUserMessage(next, text);
+		patchTab(id, {
+			input: "",
+			transcript: next,
+			...(isFresh ? { fresh: false } : {}),
+		});
+		if (isFresh) {
+			void window.pi
+				.getState()
+				.then((st) => {
+					const s = st as { sessionFile?: string } | null;
+					if (s?.sessionFile) patchTab(id, { sessionPath: s.sessionFile });
+				})
+				.catch(() => {
+					/* ignore */
+				});
+		}
+		// Show the working indicator immediately (agent_start arrives later).
+		setRunning(true);
 		void window.pi.prompt(text).catch((e: unknown) => {
+			setRunning(false);
 			setEngineError(e instanceof Error ? e.message : String(e));
 		});
 	}
@@ -466,6 +663,7 @@ export default function App(): React.JSX.Element {
 		[transcript.blocks],
 	);
 	const engineReady = engineStatus === "connected";
+	const activeTabInitializing = activeTab?.initializing ?? false;
 	const hasSession =
 		engineReady &&
 		tabs.length > 0 &&
@@ -501,6 +699,7 @@ export default function App(): React.JSX.Element {
 						activeId={currentSession ?? ""}
 						onSelect={(p) => void handleSwitchSession(p)}
 						onNewSession={() => void handleNewSession()}
+						onNewProjectSession={startFrom}
 						onOpenSettings={() => setSettingsOpen(true)}
 						sessions={sessions}
 					/>
@@ -545,10 +744,10 @@ export default function App(): React.JSX.Element {
 					)}
 
 					{/* Content: active session or home */}
-					{hasSession ? (
+					{hasSession || activeTabInitializing ? (
 						<div className="relative flex min-h-0 flex-1 flex-col">
 							<div
-								className="flex-1 overflow-y-auto pb-32"
+								className="flex-1 overflow-y-auto pb-40"
 								ref={scrollRef}
 								onScroll={handleScroll}
 							>
@@ -568,17 +767,63 @@ export default function App(): React.JSX.Element {
 											/>
 										),
 									)}
-									{groups.length === 0 && engineReady && (
-										<div className="px-2 pt-8 text-center text-[12px] text-ink-600">
-											Agent ready. Type a prompt to begin.
+									{/* working — follows the agent's content: always at the bottom of
+									    the thread while the turn runs (Claude Code style) */}
+									{running && (
+										<div className="mt-1 mb-4 ml-8">
+											<WorkingIndicator style={workingStyle} />
 										</div>
 									)}
+									{/* initializing — session boot (new session / switching): show progress */}
+									{groups.length === 0 && activeTabInitializing && (
+										<div className="flex justify-center pt-20">
+											<InitializingIndicator />
+										</div>
+									)}
+									{groups.length === 0 &&
+										engineReady &&
+										!activeTabInitializing && (
+											<div className="flex flex-col items-center px-4 pt-16 text-center">
+												{/* Live status: pulsing accent halo + art-word label (real state, not decoration) */}
+												<div className="flex items-center gap-2.5">
+													<span className="relative flex h-2.5 w-2.5 items-center justify-center">
+														<span className="pi-ping absolute inset-0 rounded-full bg-accent-400/60" />
+														<span className="relative h-1.5 w-1.5 rounded-full bg-accent-400" />
+													</span>
+													<span className="text-[16px]">
+														{/* Art-word mix (same language as "pi Initializing"): hairline wide-tracked
+														    "agent" + bold accent gradient "ready". No italic: the slant pushes
+														    glyphs past the bg-clip-text background box and clips them. */}
+														<span className="font-light tracking-[0.14em] text-ink-400">
+															agent
+														</span>{" "}
+														<span className="inline-block bg-gradient-to-r from-accent-300 via-accent-400 to-accent-500 bg-clip-text font-bold text-transparent">
+															ready
+														</span>
+													</span>
+												</div>
+
+												{/* Context: project · model — the environment you're about to prompt */}
+												<p className="mt-5 font-mono text-[13px] text-ink-500">
+													<span className="font-medium text-ink-200">
+														{projectBase(cwd)}
+													</span>
+													<span className="mx-1.5 text-ink-600">·</span>
+													<span>{modelShort(model)}</span>
+												</p>
+
+												{/* Cue */}
+												<p className="mt-9 text-[12px] text-ink-600">
+													Type a prompt to begin
+												</p>
+											</div>
+										)}
 								</div>
 							</div>
 
-							{/* scroll-to-end pill — z-30 above composer (z-20), bottom-40 clears its height */}
+							{/* scroll-to-end pill — z-30 above composer (z-20), bottom-44 clears its height */}
 							{showJumpPill && (
-								<div className="pointer-events-none absolute inset-x-0 bottom-40 z-30 flex justify-center">
+								<div className="pointer-events-none absolute inset-x-0 bottom-44 z-30 flex justify-center">
 									<button
 										className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-ink-700 bg-ink-900/90 px-3 py-1.5 text-[11px] text-ink-400 shadow-lg backdrop-blur transition-colors hover:border-ink-600 hover:text-ink-200"
 										onClick={jumpToLatest}
@@ -588,13 +833,22 @@ export default function App(): React.JSX.Element {
 								</div>
 							)}
 
-							{/* Overlay composer */}
+							{/* Overlay composer — keyed per tab so each tab owns its draft locally */}
 							<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
 								<Composer
+									key={activeTab.id}
 									value={input}
 									onChange={handleInputChange}
+									commands={commands}
 									model={model}
+									cwd={cwd}
+									recentProjects={recentDirs}
+									onSelectProject={(dir) => void startFrom(dir)}
 									onOpenModelPicker={() => setModelPickerOpen(true)}
+									onOpenSettings={() => setSettingsOpen(true)}
+									onNewSession={() => void handleNewSession()}
+									onQuit={() => window.pi?.closeWindow()}
+									onReload={() => void handleReload()}
 									onSend={handleSend}
 									running={running}
 									onStop={handleStop}
@@ -603,12 +857,28 @@ export default function App(): React.JSX.Element {
 							</div>
 						</div>
 					) : (
-						<HomePage
-							onNewSession={startFrom}
-							recentDirs={recentDirs}
-							cwd={cwd}
-							engineReady={engineReady}
-						/>
+						<HomePage engineReady={engineReady}>
+							{/* Bottom-docked composer — same component as the session view */}
+							<Composer
+								key="home"
+								value={input}
+								onChange={handleInputChange}
+								commands={commands}
+								model={model}
+								cwd={cwd}
+								recentProjects={recentDirs}
+								onSelectProject={(dir) => void startFrom(dir)}
+								onOpenModelPicker={() => setModelPickerOpen(true)}
+								onOpenSettings={() => setSettingsOpen(true)}
+								onNewSession={() => void handleNewSession()}
+								onQuit={() => window.pi?.closeWindow()}
+								onReload={() => void handleReload()}
+								onSend={handleSend}
+								running={running}
+								onStop={handleStop}
+								disabled={!engineReady}
+							/>
+						</HomePage>
 					)}
 				</main>
 
@@ -617,9 +887,9 @@ export default function App(): React.JSX.Element {
 					side="right"
 					collapsed={rightCollapsed}
 					onToggle={() => setRightCollapsed((v) => !v)}
-					defaultWidth={440}
-					minWidth={300}
-					maxWidth={640}
+					defaultWidth={360}
+					minWidth={280}
+					maxWidth={520}
 					railLabel="Panel"
 				>
 					<RightPanel
@@ -638,6 +908,14 @@ export default function App(): React.JSX.Element {
 				engineStatus={engineStatus}
 				contextUsage={contextUsage}
 				onRetry={() => void startEngine(cwd)}
+				shortcuts={[
+					{ keys: `${mod}N`, label: "New session" },
+					{ keys: `${mod}P`, label: "Open model picker" },
+					{ keys: `${mod},`, label: "Open settings" },
+					{ keys: `${mod}B`, label: "Toggle right panel" },
+					{ keys: "Esc Esc", label: "Stop / interrupt" },
+					{ keys: `${mod}Enter`, label: "Send prompt" },
+				]}
 			/>
 
 			{/* Model picker dialog */}
@@ -654,7 +932,14 @@ export default function App(): React.JSX.Element {
 
 			{/* Settings overlay */}
 			{settingsOpen && (
-				<SettingsOverlay onClose={() => setSettingsOpen(false)} cwd={cwd} />
+				<SettingsOverlay
+					onClose={() => setSettingsOpen(false)}
+					cwd={cwd}
+					theme={theme}
+					onThemeChange={setTheme}
+					workingStyle={workingStyle}
+					onWorkingStyleChange={setWorkingStyle}
+				/>
 			)}
 		</div>
 	);
@@ -666,6 +951,22 @@ function argsPath(args: unknown): string | null {
 	const a = args as Record<string, unknown>;
 	const path = a.path ?? a.file ?? a.filename ?? a.source;
 	return typeof path === "string" ? path : null;
+}
+
+/** Last path segment (Windows \\ or Unix / aware); roots and "~" stay as-is. */
+function projectBase(dir: string): string {
+	const trimmed = dir.replace(/[\\/]+$/, "");
+	if (!trimmed) return dir;
+	const idx = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+	return idx < 0 ? trimmed : trimmed.slice(idx + 1);
+}
+
+/** "provider/id" -> "id (provider)". */
+function modelShort(composite: string): string {
+	if (!composite) return "no model";
+	const slash = composite.indexOf("/");
+	if (slash <= 0) return composite;
+	return `${composite.slice(slash + 1)} (${composite.slice(0, slash)})`;
 }
 
 /** Extract a command from tool args (bash). */

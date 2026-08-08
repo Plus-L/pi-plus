@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -9,6 +9,7 @@ const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
 let mainWindow: BrowserWindow | null = null;
 let client: RpcClient | null = null;
+let agentCwd: string | null = null;
 
 function createWindow(): void {
 	mainWindow = new BrowserWindow({
@@ -70,6 +71,7 @@ function relayEvents(): void {
 }
 
 async function startAgent(cwd: string): Promise<void> {
+	agentCwd = cwd;
 	if (client) {
 		await client.stop();
 	}
@@ -160,6 +162,33 @@ async function sessionDirOf(c: RpcClient | null): Promise<string | null> {
 	}
 }
 
+/** A slash command the engine knows about (skill / prompt template / extension). */
+export interface RpcCommandInfo {
+	name: string;
+	description: string;
+	source: "extension" | "prompt" | "skill";
+}
+
+/**
+ * Ask the engine for every slash command it can resolve: installed skills
+ * (`/skill:<name>`), prompt templates, and extension commands. This is the
+ * same source pi's own TUI `/` palette uses (get_commands RPC), so the GUI
+ * stays in sync with the engine without scanning the disk.
+ */
+async function getCommands(): Promise<RpcCommandInfo[]> {
+	if (!client) return [];
+	try {
+		const commands = await client.getCommands();
+		return commands.map((c) => ({
+			name: c.name,
+			description: c.description ?? "",
+			source: c.source,
+		}));
+	} catch {
+		return [];
+	}
+}
+
 app.whenReady().then(() => {
 	createWindow();
 
@@ -194,6 +223,18 @@ app.whenReady().then(() => {
 		client?.setThinkingLevel(level as ThinkingLevel),
 	);
 	ipcMain.handle("pi:openPath", (_e, path: string) => shell.openPath(path));
+	// System folder picker for the composer's project selector.
+	ipcMain.handle("pi:selectDirectory", async () => {
+		const opts: Electron.OpenDialogOptions = {
+			properties: ["openDirectory", "createDirectory"],
+		};
+		const result = mainWindow
+			? await dialog.showOpenDialog(mainWindow, opts)
+			: await dialog.showOpenDialog(opts);
+		return result.canceled || result.filePaths.length === 0
+			? null
+			: result.filePaths[0];
+	});
 	// Frameless-window controls (renderer custom title bar).
 	ipcMain.on("win:minimize", () => mainWindow?.minimize());
 	ipcMain.on("win:toggleMaximize", () => {
@@ -212,6 +253,14 @@ app.whenReady().then(() => {
 			};
 		}
 	});
+	ipcMain.handle("pi:getCommands", () => getCommands());
+	// /reload — no engine reload RPC exists, so re-spawn the agent process.
+	// Extensions/skills/prompts load at process start, so this reloads them.
+	// ponytail: full process restart (resets in-memory session); a proper
+	// runtime `reload` RPC would be cheaper once the engine exposes one.
+	ipcMain.handle("pi:reload", () =>
+		agentCwd ? startAgent(agentCwd) : Promise.resolve(),
+	);
 
 	app.on("activate", () => {
 		if (BrowserWindow.getAllWindows().length === 0) createWindow();

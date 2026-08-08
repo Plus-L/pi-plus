@@ -1,18 +1,45 @@
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	IconArrowUp,
 	IconSquare,
 	IconPaperclip,
 	IconBrain,
 	IconChevronDown,
+	IconFolder,
+	IconFolderOpen,
 } from "@tabler/icons-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+	SlashCommandMenu,
+	filterCommands,
+	type SlashCommand,
+} from "./SlashCommandMenu";
+import { useEscapeClose } from "./useEscapeClose";
+import type { RpcCommandInfo } from "../env";
 
 interface Props {
 	value: string;
 	onChange: (value: string) => void;
+	/** Engine-provided commands (skills, prompt templates, extensions) shown in the "/" palette. */
+	commands: RpcCommandInfo[];
 	/** Current model label (composite "provider/id" shown in the bottom toolbar). */
 	model: string;
+	/** Current working directory (project selector in the toolbar). */
+	cwd: string;
+	/** Recently used project directories, offered in the project selector. */
+	recentProjects: string[];
+	/** Starts the engine in a new working directory. */
+	onSelectProject: (dir: string) => void;
 	/** Opens the model picker dialog. */
 	onOpenModelPicker: () => void;
+	/** Opens the settings overlay (slash /settings). */
+	onOpenSettings: () => void;
+	/** Starts a new session (slash /new). */
+	onNewSession: () => void;
+	/** Closes the app window (slash /quit). */
+	onQuit: () => void;
+	/** Re-spawns the pi engine (slash /reload). */
+	onReload: () => void;
 	/** Sends the prompt (Cmd/Ctrl+Enter or Send button). */
 	onSend: (text: string) => void;
 	/** While true, the composer shows a stop button instead of send. */
@@ -24,20 +51,141 @@ interface Props {
 /**
  * Composer — t3code ChatComposer pattern: rounded-[20px] surface, prompt
  * editor on top, bottom toolbar (justify-between) with the model picker on
- * the left and send/attach on the right. Controlled: value lives in App so
- * HomePage suggestions can pre-fill it.
+ * the left and send/attach on the right. The draft is local component state
+ * (keyed per tab in App) so typing never re-renders the app shell. A leading
+ * "/" opens the command palette above the surface.
  */
 export function Composer({
 	value,
 	onChange,
+	commands,
 	model,
+	cwd,
+	recentProjects,
+	onSelectProject,
 	onOpenModelPicker,
+	onOpenSettings,
+	onNewSession,
+	onQuit,
+	onReload,
 	onSend,
 	running,
 	onStop,
 	disabled,
 }: Props): React.JSX.Element {
-	const canSend = value.trim().length > 0 && !disabled;
+	// Local draft: the user's typing lives here so a keystroke re-renders only
+	// this Composer, never the whole App. `value` is the per-tab seed (each tab
+	// mounts its own Composer via `key` in App); the draft is pushed back to App
+	// once on blur so unsent text survives a tab switch.
+	const [draft, setDraft] = useState(value);
+	const canSend = draft.trim().length > 0 && !disabled;
+
+	// Project selector popup (t3code ComposerSelectControl pattern). Fixed
+	// positioning keeps it out of the toolbar's overflow-x-auto clip.
+	const [projectOpen, setProjectOpen] = useState(false);
+	const [projectPos, setProjectPos] = useState<{
+		left: number;
+		top: number;
+	} | null>(null);
+	const projectBtnRef = useRef<HTMLButtonElement>(null);
+	useEscapeClose(projectOpen, () => setProjectOpen(false));
+	const reduce = useReducedMotion();
+	const projects = useMemo(() => {
+		const seen = new Set<string>();
+		const list: string[] = [];
+		const push = (d: string): void => {
+			const v = d.trim();
+			if (v && !seen.has(v)) {
+				seen.add(v);
+				list.push(v);
+			}
+		};
+		push(cwd);
+		recentProjects.forEach(push);
+		return list;
+	}, [cwd, recentProjects]);
+
+	function toggleProjectMenu(): void {
+		if (disabled) return;
+		if (projectOpen) {
+			setProjectOpen(false);
+			return;
+		}
+		const el = projectBtnRef.current;
+		if (el) {
+			const r = el.getBoundingClientRect();
+			setProjectPos({ left: r.left, top: r.top });
+		}
+		setProjectOpen(true);
+	}
+
+	function selectProject(dir: string): void {
+		setProjectOpen(false);
+		if (dir !== cwd) onSelectProject(dir);
+	}
+
+	/** Open File Explorer — pick a folder via the system dialog. */
+	async function openFileExplorer(): Promise<void> {
+		if (disabled || !window.pi) return;
+		const dir = await window.pi.selectDirectory();
+		if (dir && dir !== cwd) onSelectProject(dir);
+	}
+
+	// "/" command palette. Open while the whole draft is a single leading-slash
+	// token (e.g. "/pla" or "/skill:design"); closes once the user types a space.
+	// ":" is allowed so engine skill commands (`skill:<name>`) stay completable.
+	const slashMatch = draft.match(/^\/([\w:-]*)$/);
+	const menuOpen = slashMatch !== null;
+	const commandQuery = slashMatch?.[1] ?? "";
+	const commandItems = useMemo(
+		() => (menuOpen ? filterCommands(commandQuery, commands) : []),
+		[menuOpen, commandQuery, commands],
+	);
+	const [commandActive, setCommandActive] = useState(0);
+
+	// Keep the active index in bounds when the filtered set changes.
+	useEffect(() => {
+		setCommandActive((a) =>
+			commandItems.length > 0 ? Math.min(a, commandItems.length - 1) : 0,
+		);
+	}, [commandItems.length]);
+
+	function selectCommand(cmd: SlashCommand): void {
+		// Action commands perform a GUI action and clear the draft, rather than
+		// inserting "/name" text for the engine to interpret.
+		setDraft("");
+		onChange("");
+		switch (cmd.action) {
+			case "model":
+				onOpenModelPicker();
+				return;
+			case "settings":
+				onOpenSettings();
+				return;
+			case "new":
+				onNewSession();
+				return;
+			case "quit":
+				onQuit();
+				return;
+			case "reload":
+				onReload();
+				return;
+		}
+		// Engine commands already carry their invocation name (skills arrive as
+		// `skill:<name>`), so inserting `/{name}` is correct for every source.
+		const text = `/${cmd.name}`;
+		setDraft(text);
+		onChange(text);
+	}
+
+	/** "D:/a/b/proj" or "D:\\a\\b\\proj" -> "proj"; roots ("/") and plain names stay as-is. */
+	function projectName(dir: string): string {
+		const trimmed = dir.replace(/[\\/]+$/, "");
+		if (!trimmed) return dir;
+		const idx = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+		return idx < 0 ? trimmed : trimmed.slice(idx + 1);
+	}
 
 	/** "provider/id" -> "id (provider)"; show model name first, provider in brackets. */
 	function modelLabel(composite: string): string {
@@ -49,80 +197,231 @@ export function Composer({
 
 	function handleSend(): void {
 		if (!canSend) return;
-		onSend(value.trim());
+		onSend(draft.trim());
+		setDraft("");
+		onChange("");
+	}
+
+	/** Persist the draft back to App once when the editor loses focus. */
+	function handleBlur(): void {
+		if (draft !== value) onChange(draft);
+	}
+
+	function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>): void {
+		if (menuOpen && commandItems.length > 0) {
+			if (e.key === "ArrowDown") {
+				e.preventDefault();
+				setCommandActive((a) => (a + 1) % commandItems.length);
+			} else if (e.key === "ArrowUp") {
+				e.preventDefault();
+				setCommandActive(
+					(a) => (a - 1 + commandItems.length) % commandItems.length,
+				);
+			} else if (e.key === "Enter" || e.key === "Tab") {
+				e.preventDefault();
+				selectCommand(commandItems[commandActive]);
+			} else if (e.key === "Escape") {
+				e.preventDefault();
+				// Clear the leading "/" so the menu closes and the draft is empty.
+				setDraft("");
+				onChange("");
+			}
+			return;
+		}
+		// Enter sends; Shift+Enter inserts a newline (default textarea behaviour).
+		if (e.key === "Enter" && !e.shiftKey) {
+			e.preventDefault();
+			handleSend();
+		}
 	}
 
 	return (
-		<div className="pointer-events-auto bg-gradient-to-t from-ink-950 via-ink-950/95 to-transparent px-4 pt-6 pb-3">
-			<div className="mx-auto max-w-[760px]">
+		<div className="pointer-events-auto bg-gradient-to-t from-ink-950 via-ink-950/95 to-transparent px-4 pt-8 pb-4">
+			<div className="relative mx-auto max-w-[760px]">
+				{/* "/" command palette — floats above the surface (rounded-12 overlay) */}
+				<SlashCommandMenu
+					open={menuOpen}
+					query={commandQuery}
+					items={commandItems}
+					active={commandActive}
+					onActiveChange={setCommandActive}
+					onSelect={selectCommand}
+				/>
+
 				{/* Surface: rounded-20px like t3code */}
-				<div className="rounded-[20px] border border-ink-700 bg-ink-850 p-2 transition-colors shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_8px_24px_rgba(0,0,0,0.18)] focus-within:border-ink-600">
+				<div className="rounded-[20px] border border-ink-700 bg-ink-850 p-3 transition-colors shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_8px_24px_rgba(0,0,0,0.18)] focus-within:border-ink-600">
 					{/* Prompt editor */}
 					<textarea
-						value={value}
-						onChange={(e) => onChange(e.target.value)}
+						value={draft}
+						onChange={(e) => setDraft(e.target.value)}
+						onBlur={handleBlur}
 						placeholder="Ask anything, @tag files, / for commands"
-						rows={Math.min(8, Math.max(1, value.split("\n").length))}
-						className="max-h-48 w-full resize-none bg-transparent px-2 pt-1 pb-1.5 text-[13px] leading-relaxed text-ink-200 caret-accent-400 outline-none placeholder:text-ink-600"
-						onKeyDown={(e) => {
-							if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-								e.preventDefault();
-								handleSend();
-							}
-						}}
+						rows={Math.min(8, Math.max(1, draft.split("\n").length))}
+						className="max-h-56 w-full resize-none bg-transparent px-2.5 pt-1.5 pb-2 text-[14px] leading-relaxed text-ink-200 caret-accent-400 outline-none placeholder:text-ink-600"
+						onKeyDown={handleKeyDown}
 					/>
 
 					{/* Bottom toolbar (t3code data-chat-composer-footer) */}
 					<div className="flex min-w-0 items-center justify-between gap-2 px-1 pt-1.5">
-						{/* Left: model picker (ghost control like t3code ComposerControl) */}
+						{/* Left: attach + project selector (ghost controls like t3code ComposerControl) */}
 						<div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
 							<button
-								onClick={onOpenModelPicker}
-								className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[11px] text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
-								title="Select model"
-							>
-								<IconBrain size={13} className="text-ink-400" />
-								<span className="max-w-[140px] truncate font-mono">
-									{modelLabel(model)}
-								</span>
-								<IconChevronDown size={11} className="text-ink-600" />
-							</button>
-							<div className="mx-1 hidden h-4 w-px shrink-0 bg-ink-700 sm:block" />
-							<button
-								className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[11px] text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
+								className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
 								title="Attach files"
 							>
-								<IconPaperclip size={13} />
+								<IconPaperclip size={14} />
+							</button>
+							<div className="mx-1 hidden h-4 w-px shrink-0 bg-ink-700 sm:block" />
+
+							{/* Project (working directory) selector */}
+							<button
+								ref={projectBtnRef}
+								onClick={toggleProjectMenu}
+								disabled={disabled}
+								className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200 disabled:cursor-not-allowed disabled:opacity-40"
+								title="Select project (working directory)"
+							>
+								<IconFolder size={14} className="text-ink-400" />
+								<span className="max-w-[150px] truncate font-mono" title={cwd}>
+									{projectName(cwd)}
+								</span>
+								<IconChevronDown size={12} className="text-ink-600" />
 							</button>
 						</div>
 
-						{/* Right: send / stop */}
+						{/* Right: model picker + send/stop (floating right) */}
 						<div className="flex shrink-0 items-center gap-1.5">
+							<button
+								onClick={onOpenModelPicker}
+								className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
+								title="Select model"
+							>
+								<IconBrain size={14} className="text-ink-400" />
+								<span className="max-w-[140px] truncate font-mono">
+									{modelLabel(model)}
+								</span>
+								<IconChevronDown size={12} className="text-ink-600" />
+							</button>
+							<div className="mx-1 hidden h-4 w-px shrink-0 bg-ink-700 sm:block" />
 							{running ? (
 								<button
 									onClick={onStop}
-									className="flex h-7 items-center gap-1.5 rounded-md bg-ink-100 px-2.5 text-[11px] font-medium text-ink-900 transition-colors hover:bg-white"
+									className="flex h-8 items-center gap-1.5 rounded-md bg-ink-100 px-2.5 text-[12px] font-medium text-ink-900 transition-colors hover:bg-ink-200"
 									title="Stop"
 								>
-									<IconSquare size={12} fill="currentColor" />
+									<IconSquare size={13} fill="currentColor" />
 								</button>
 							) : (
 								<button
 									disabled={!canSend}
 									onClick={handleSend}
-									className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium transition-all ${
+									className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-all ${
 										canSend
-											? "bg-ink-100 text-ink-900 hover:bg-white active:scale-[0.97]"
+											? "bg-ink-100 text-ink-900 hover:bg-ink-200 active:scale-[0.97]"
 											: "bg-ink-700 text-ink-500"
 									}`}
-									title="Send (⌘ Enter)"
+									title="Send (Enter)"
 								>
 									Send
-									<IconArrowUp size={13} />
+									<IconArrowUp size={14} />
 								</button>
 							)}
 						</div>
 					</div>
+					{/* Project selector popup — fixed so the toolbar's overflow-x-auto can't clip it */}
+					<AnimatePresence>
+						{projectOpen && projectPos && (
+							<>
+								{/* Invisible click-outside catcher */}
+								<div
+									className="fixed inset-0 z-40"
+									onClick={() => setProjectOpen(false)}
+								/>
+								<motion.div
+									initial={reduce ? false : { opacity: 0, y: 10, scale: 0.98 }}
+									animate={{ opacity: 1, y: 0, scale: 1 }}
+									exit={
+										reduce ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.99 }
+									}
+									transition={
+										reduce
+											? { duration: 0 }
+											: {
+													type: "spring",
+													stiffness: 420,
+													damping: 34,
+													mass: 0.9,
+												}
+									}
+									style={{
+										left: projectPos.left,
+										bottom: window.innerHeight - projectPos.top,
+										transformOrigin: "0 100%",
+									}}
+									className="fixed z-50 w-72 overflow-hidden rounded-[12px] border border-ink-700 bg-ink-900 shadow-[0_18px_44px_-18px_rgba(0,0,0,0.8),0_1px_0_rgba(255,255,255,0.04)_inset]"
+								>
+									<div className="max-h-56 overflow-y-auto p-1.5">
+										<p className="px-2.5 pt-1 pb-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-ink-500">
+											Projects
+										</p>
+										{projects.map((d) => (
+											<button
+												key={d}
+												type="button"
+												onClick={() => selectProject(d)}
+												className={`flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-colors hover:bg-ink-800 ${
+													d === cwd ? "bg-accent-500/10" : ""
+												}`}
+											>
+												<IconFolder
+													size={13}
+													className={
+														d === cwd
+															? "shrink-0 text-accent-400"
+															: "shrink-0 text-ink-600"
+													}
+												/>
+												<span className="min-w-0 flex-1">
+													<span
+														className={`block truncate text-[12px] ${
+															d === cwd ? "text-accent-300" : "text-ink-300"
+														}`}
+													>
+														{projectName(d)}
+													</span>
+													<span className="block truncate font-mono text-[10px] text-ink-600">
+														{d}
+													</span>
+												</span>
+												{d === cwd && (
+													<span className="shrink-0 text-[10px] text-accent-400/70">
+														current
+													</span>
+												)}
+											</button>
+										))}
+									</div>
+									{/* Open File Explorer — system folder picker, pinned at the bottom */}
+									<div className="border-t border-ink-700/60 p-1.5">
+										<button
+											type="button"
+											onClick={() => {
+												setProjectOpen(false);
+												void openFileExplorer();
+											}}
+											className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12px] text-ink-400 transition-colors hover:bg-ink-800 hover:text-ink-200"
+										>
+											<IconFolderOpen
+												size={13}
+												className="shrink-0 text-ink-500"
+											/>
+											Open File Explorer
+										</button>
+									</div>
+								</motion.div>
+							</>
+						)}
+					</AnimatePresence>
 				</div>
 			</div>
 		</div>

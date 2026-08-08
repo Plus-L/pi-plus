@@ -23,6 +23,13 @@ export interface SessionStats {
 	};
 }
 
+/** A slash command the engine can resolve (skill / prompt / extension). */
+export interface RpcCommandInfo {
+	name: string;
+	description: string;
+	source: "extension" | "prompt" | "skill";
+}
+
 /** Matches the api object exposed in src/preload/index.ts. */
 export interface PiDockApi {
 	start: (cwd: string) => Promise<unknown>;
@@ -45,9 +52,12 @@ export interface PiDockApi {
 	getAvailableThinkingLevels: () => Promise<string[]>;
 	setThinkingLevel: (level: string) => Promise<unknown>;
 	openPath: (path: string) => Promise<string>;
+	selectDirectory: () => Promise<string | null>;
 	readFile: (
 		path: string,
 	) => Promise<{ ok: true; content: string } | { ok: false; error: string }>;
+	getCommands: () => Promise<RpcCommandInfo[]>;
+	reload: () => Promise<unknown>;
 	// Frameless-window controls.
 	minimizeWindow: () => void;
 	toggleMaximizeWindow: () => void;

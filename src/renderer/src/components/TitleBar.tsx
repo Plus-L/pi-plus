@@ -33,7 +33,7 @@ export function TitleBar({
 	onToggleRight,
 }: Props): React.JSX.Element {
 	return (
-		<div className="flex h-9 shrink-0 select-none items-stretch justify-between border-b border-ink-700 bg-ink-900 [-webkit-app-region:drag]">
+		<div className="flex h-9 shrink-0 select-none items-stretch justify-between border-b border-ink-700/50 bg-ink-900 [-webkit-app-region:drag]">
 			{/* Left cluster: sidebar toggle + brand */}
 			<div className="flex items-center gap-1 px-1.5 [-webkit-app-region:no-drag]">
 				<button
@@ -80,7 +80,7 @@ export function TitleBar({
 					)}
 				</button>
 
-				<div className="mx-1 h-4 w-px bg-ink-700" />
+				<div className="mx-1 h-4 w-px bg-ink-700/60" />
 
 				<button
 					onClick={() => window.pi?.minimizeWindow()}

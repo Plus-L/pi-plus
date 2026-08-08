@@ -31,12 +31,12 @@ export function SessionTabs({
 	onNew,
 }: Props): React.JSX.Element {
 	return (
-		<div className="flex shrink-0 items-center border-b border-ink-700 bg-ink-900 px-1">
+		<div className="flex shrink-0 items-center border-b border-ink-700/50 bg-ink-900 px-1">
 			{tabs.map((t) => (
 				<div
 					key={t.id}
 					onClick={() => onActivate(t.id)}
-					className={`group flex cursor-pointer items-center gap-1.5 border-r border-ink-700 py-1.5 pl-3 pr-2 text-[11px] transition-colors ${
+					className={`group flex cursor-pointer items-center gap-1.5 border-r border-ink-700/40 py-1.5 pl-3 pr-2 text-[11px] transition-colors ${
 						t.id === activeId
 							? "bg-ink-950 text-ink-100 shadow-[inset_0_1px_0_0_var(--color-accent-400)]"
 							: "text-ink-500 hover:bg-ink-800 hover:text-ink-300"

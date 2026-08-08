@@ -246,14 +246,14 @@ export function RightPanel({
 	}, [addOpen]);
 
 	return (
-		<aside className="flex h-full w-full shrink-0 flex-col border-l border-ink-700 bg-ink-950">
+		<aside className="flex h-full w-full shrink-0 flex-col border-l border-ink-700/50 bg-ink-950">
 			{/* Tab bar */}
-			<div className="flex items-center border-b border-ink-700 bg-ink-950">
+			<div className="flex items-center border-b border-ink-700/50 bg-ink-950">
 				{tabs.map((t) => (
 					<div
 						key={t.id}
 						onClick={() => onActivate(t.id)}
-						className={`group flex cursor-pointer items-center gap-1.5 border-r border-ink-700 px-3 py-2 text-[11px] transition-colors ${
+						className={`group flex cursor-pointer items-center gap-1.5 border-r border-ink-700/40 px-3 py-2 text-[11px] transition-colors ${
 							t.id === active?.id
 								? "bg-ink-900 text-ink-200 shadow-[inset_0_-1px_0_0_var(--color-accent-500)]"
 								: "text-ink-500 hover:text-ink-300"
