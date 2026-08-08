@@ -8,7 +8,6 @@ import { ToolCard } from "./components/ToolCard";
 import { Composer } from "./components/Composer";
 import {
 	RightPanel,
-	type RightPanelData,
 	type SurfaceKind,
 	type RightTab,
 } from "./components/RightPanel";
@@ -600,33 +599,9 @@ export default function App(): React.JSX.Element {
 	}
 
 	// ------------------------------------------------------------------
-	// Right panel (data derived from active tab's transcript)
+	// Right panel: surfaces fetch their own data (pty/fs/git via window.pi);
+	// only tab bookkeeping lives here.
 	// ------------------------------------------------------------------
-
-	const rightData = useMemo<RightPanelData>(() => {
-		const files = new Set<string>();
-		const diffs = new Map<string, string>();
-		const terminalLines: { prompt?: string; text: string }[] = [];
-
-		for (const b of transcript.blocks) {
-			if (b.kind !== "tool") continue;
-			const path = argsPath(b.args);
-			if ((b.toolName === "edit" || b.toolName === "write") && path) {
-				files.add(path);
-				const out = resultText(b.output);
-				if (out && !diffs.has(path)) diffs.set(path, out);
-			}
-			if (b.toolName === "bash" || b.toolName === "pwsh") {
-				const cmd = argsCommand(b.args);
-				if (cmd) terminalLines.push({ prompt: "❯", text: cmd });
-				const out = resultText(b.output);
-				if (out)
-					out.split("\n").forEach((l) => terminalLines.push({ text: l }));
-			}
-		}
-
-		return { files: Array.from(files), diffs, terminalLines };
-	}, [transcript.blocks]);
 
 	function openDiff(path: string): void {
 		const id = `diff:${path}`;
@@ -898,7 +873,13 @@ export default function App(): React.JSX.Element {
 						onActivate={setActiveRightTab}
 						onClose={closeRightTab}
 						onAddSurface={addRightSurface}
-						data={rightData}
+						status={{
+							engineStatus,
+							running,
+							model,
+							thinkingLevel,
+							contextPercent: contextUsage,
+						}}
 					/>
 				</ResizablePanel>
 			</div>
@@ -945,14 +926,6 @@ export default function App(): React.JSX.Element {
 	);
 }
 
-/** Extract a path from tool args (file ops). */
-function argsPath(args: unknown): string | null {
-	if (!args || typeof args !== "object") return null;
-	const a = args as Record<string, unknown>;
-	const path = a.path ?? a.file ?? a.filename ?? a.source;
-	return typeof path === "string" ? path : null;
-}
-
 /** Last path segment (Windows \\ or Unix / aware); roots and "~" stay as-is. */
 function projectBase(dir: string): string {
 	const trimmed = dir.replace(/[\\/]+$/, "");
@@ -967,28 +940,4 @@ function modelShort(composite: string): string {
 	const slash = composite.indexOf("/");
 	if (slash <= 0) return composite;
 	return `${composite.slice(slash + 1)} (${composite.slice(0, slash)})`;
-}
-
-/** Extract a command from tool args (bash). */
-function argsCommand(args: unknown): string | null {
-	if (!args || typeof args !== "object") return null;
-	const a = args as Record<string, unknown>;
-	const command = a.command ?? a.cmd;
-	return typeof command === "string" ? command : null;
-}
-
-/** Extract human text from a tool result. */
-function resultText(value: unknown): string {
-	if (typeof value === "string") return value;
-	if (Array.isArray(value)) {
-		return value
-			.filter((b) => b && typeof b === "object" && "text" in b)
-			.map((b) => String((b as { text: unknown }).text))
-			.join("\n");
-	}
-	if (value && typeof value === "object") {
-		const content = (value as { content?: unknown }).content;
-		if (content !== undefined) return resultText(content);
-	}
-	return "";
 }

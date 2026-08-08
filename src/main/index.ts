@@ -4,6 +4,14 @@ import { fileURLToPath } from "node:url";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { RpcClient, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
+import {
+	registerPtyIpc,
+	setPtyWindow,
+	spawnTerminal,
+	killTerminal,
+} from "./pty";
+import { registerFsIpc, setFsRoot } from "./fs";
+import { registerGitIpc, setGitRoot } from "./git";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
@@ -25,6 +33,8 @@ function createWindow(): void {
 			contextIsolation: true,
 			nodeIntegration: false,
 			sandbox: false,
+			// Browser surface embeds the app-under-development in a <webview>.
+			webviewTag: true,
 		},
 	});
 
@@ -83,11 +93,16 @@ async function startAgent(cwd: string): Promise<void> {
 	client = new RpcClient({ cwd, cliPath });
 	await client.start();
 	relayEvents();
+	// Terminal / files / git all operate relative to the agent's cwd.
+	setFsRoot(cwd);
+	setGitRoot(cwd);
+	spawnTerminal(cwd);
 }
 
 function teardown(): void {
 	const c = client;
 	client = null;
+	killTerminal();
 	if (c) void c.stop();
 }
 
@@ -191,6 +206,11 @@ async function getCommands(): Promise<RpcCommandInfo[]> {
 
 app.whenReady().then(() => {
 	createWindow();
+	setPtyWindow(mainWindow);
+
+	registerPtyIpc();
+	registerFsIpc();
+	registerGitIpc();
 
 	ipcMain.handle("pi:start", (_e, cwd: string) => startAgent(cwd));
 	ipcMain.handle(

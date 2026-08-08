@@ -9,6 +9,10 @@ import {
 	IconChevronRight,
 	IconRobot,
 } from "@tabler/icons-react";
+import { TerminalSurface } from "./TerminalSurface";
+import { FilesSurface } from "./FilesSurface";
+import { BrowserSurface } from "./BrowserSurface";
+import { AgentsSurface, type AgentStatus } from "./AgentsSurface";
 
 export type SurfaceKind = "diff" | "terminal" | "files" | "browser" | "agents";
 
@@ -18,22 +22,13 @@ export interface RightTab {
 	path?: string;
 }
 
-export interface RightPanelData {
-	/** Unique file paths the agent touched (edit/write args). */
-	files: string[];
-	/** path -> diff/result text from edit/write tool outputs. */
-	diffs: Map<string, string>;
-	/** Terminal lines from bash tool outputs. */
-	terminalLines: { prompt?: string; text: string }[];
-}
-
 interface Props {
 	tabs: RightTab[];
 	activeTab: string | null;
 	onActivate: (id: string) => void;
 	onClose: (id: string) => void;
 	onAddSurface: (kind: SurfaceKind) => void;
-	data: RightPanelData;
+	status: AgentStatus;
 }
 
 const TAB_ICON: Record<SurfaceKind, React.JSX.Element> = {
@@ -44,129 +39,83 @@ const TAB_ICON: Record<SurfaceKind, React.JSX.Element> = {
 	agents: <IconRobot size={13} />,
 };
 
-function DiffSurface({
-	path,
-	data,
-}: {
-	path: string;
-	data: RightPanelData;
-}): React.JSX.Element {
-	const diff = data.diffs.get(path);
-	return (
-		<div className="flex-1 overflow-auto p-3">
-			{diff ? (
-				<pre className="font-mono text-[12px] leading-relaxed whitespace-pre-wrap">
-					{diff.split("\n").map((line, i) => {
-						let cls = "text-ink-400";
-						if (line.startsWith("+"))
-							cls = "bg-accent-500/15 pl-1 text-accent-300";
-						else if (line.startsWith("-"))
-							cls = "bg-err-500/15 pl-1 text-err-300";
-						else if (line.startsWith("@@")) cls = "text-ink-500";
-						return (
-							<span key={i} className={`block ${cls}`}>
-								{line}
-							</span>
-						);
-					})}
-				</pre>
-			) : (
-				<div className="flex h-full flex-col items-center justify-center gap-2 p-6">
-					<IconFileDiff size={24} className="text-ink-700" />
-					<div className="text-[12px] text-ink-500">
-						No diff available for {path}
-					</div>
-					<div className="text-[11px] text-ink-600">
-						The agent did not emit a unified diff for this file.
-					</div>
-				</div>
-			)}
-		</div>
-	);
-}
+function DiffSurface({ path }: { path: string }): React.JSX.Element {
+	const [diff, setDiff] = useState<string | null>(null);
+	const [loading, setLoading] = useState(true);
+	const [err, setErr] = useState<string | null>(null);
 
-function TerminalSurface({
-	lines,
-}: {
-	lines: { prompt?: string; text: string }[];
-}): React.JSX.Element {
-	return (
-		<div className="flex-1 overflow-auto bg-ink-950 p-3 font-mono text-[12px]">
-			{lines.length === 0 && (
-				<div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-					<IconTerminal2 size={24} className="text-ink-700" />
-					<div className="text-[12px] text-ink-500">No terminal output yet</div>
-					<div className="max-w-[260px] text-[11px] text-ink-600">
-						Bash tool output will stream here as the agent runs commands.
-					</div>
-				</div>
-			)}
-			{lines.map((l, i) =>
-				l.prompt !== undefined ? (
-					<div key={i} className="text-ink-200">
-						<span className="mr-2 text-accent-400">{l.prompt}</span>
-						{l.text}
-					</div>
-				) : (
-					<div key={i} className="text-ink-400">
-						{l.text}
-					</div>
-				),
-			)}
-		</div>
-	);
-}
+	useEffect(() => {
+		let alive = true;
+		setLoading(true);
+		setErr(null);
+		setDiff(null);
+		if (!window.pi) {
+			setLoading(false);
+			return;
+		}
+		window.pi
+			.gitDiffFile(path)
+			.then((res) => {
+				if (!alive) return;
+				if (res.ok) setDiff(res.diff);
+				else setErr(res.error);
+			})
+			.finally(() => alive && setLoading(false));
+		return () => {
+			alive = false;
+		};
+	}, [path]);
 
-function FilesSurface({ files }: { files: string[] }): React.JSX.Element {
-	return (
-		<div className="flex-1 overflow-auto p-3">
-			{files.length === 0 && (
-				<div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-					<IconFolder size={24} className="text-ink-700" />
-					<div className="text-[12px] text-ink-500">No files touched yet</div>
-					<div className="max-w-[260px] text-[11px] text-ink-600">
-						Files the agent edits or writes will appear here.
-					</div>
-				</div>
-			)}
-			{files.map((f) => (
-				<div
-					key={f}
-					className="flex items-center gap-2 rounded px-2 py-1.5 hover:bg-ink-700/40"
-				>
-					<span className="font-mono text-[12px] text-ink-300">{f}</span>
-				</div>
-			))}
-		</div>
-	);
-}
-
-function BrowserSurface(): React.JSX.Element {
-	return (
-		<div className="flex flex-1 flex-col items-center justify-center gap-3 p-6">
-			<IconGlobe size={28} className="text-ink-700" />
-			<div className="text-[12px] text-ink-500">Browser preview</div>
-			<div className="text-[11px] text-ink-600">
-				App previews will appear here (placeholder)
+	if (loading) {
+		return (
+			<div className="flex h-full flex-col items-center justify-center gap-2 p-6">
+				<IconFileDiff size={24} className="animate-pulse text-ink-700" />
+				<div className="text-[12px] text-ink-500">Loading diff…</div>
 			</div>
-		</div>
-	);
-}
+		);
+	}
 
-/** Fleet view of subagents — identity + activity + metrics (placeholder). */
-function AgentsSurface(): React.JSX.Element {
-	return (
-		<div className="flex-1 overflow-auto p-3">
-			<div className="mb-2 px-1 text-[10px] font-medium tracking-widest text-ink-600 uppercase">
-				Subagents
+	if (err) {
+		return (
+			<div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+				<IconFileDiff size={24} className="text-ink-700" />
+				<div className="text-[12px] text-ink-500">No diff for {path}</div>
+				<div className="max-w-[280px] text-[11px] text-ink-600">{err}</div>
 			</div>
-			<div className="flex flex-col items-center justify-center gap-3 p-6 text-center">
-				<IconRobot size={28} className="text-ink-700" />
-				<div className="text-[12px] text-ink-500">No subagents running</div>
-				<div className="max-w-[260px] text-[11px] text-ink-600">
-					Parallel agent workers will appear here when dispatched.
+		);
+	}
+
+	if (!diff) {
+		return (
+			<div className="flex h-full flex-col items-center justify-center gap-2 p-6">
+				<IconFileDiff size={24} className="text-ink-700" />
+				<div className="text-[12px] text-ink-500">No changes vs HEAD</div>
+				<div className="text-[11px] text-ink-600">
+					This file has no uncommitted git diff.
 				</div>
 			</div>
+		);
+	}
+
+	return (
+		<div className="flex-1 overflow-auto p-3">
+			<pre className="font-mono text-[12px] leading-relaxed whitespace-pre-wrap">
+				{diff.split("\n").map((line, i) => {
+					let cls = "text-ink-400";
+					if (line.startsWith("+") && !line.startsWith("+++"))
+						cls = "bg-accent-500/15 pl-1 text-accent-300";
+					else if (line.startsWith("-") && !line.startsWith("---"))
+						cls = "bg-err-500/15 pl-1 text-err-300";
+					else if (line.startsWith("@@")) cls = "text-ink-500";
+					else if (line.startsWith("+++") || line.startsWith("---"))
+						cls = "text-ink-500";
+					return (
+						<span key={i} className={`block ${cls}`}>
+							{line}
+						</span>
+					);
+				})}
+			</pre>
 		</div>
 	);
 }
@@ -228,7 +177,7 @@ export function RightPanel({
 	onActivate,
 	onClose,
 	onAddSurface,
-	data,
+	status,
 }: Props): React.JSX.Element {
 	const active = tabs.find((t) => t.id === activeTab) ?? tabs[0];
 	const [addOpen, setAddOpen] = useState(false);
@@ -336,15 +285,15 @@ export function RightPanel({
 					))}
 				</div>
 			) : active?.kind === "diff" ? (
-				<DiffSurface path={active.path ?? ""} data={data} />
+				<DiffSurface path={active.path ?? ""} />
 			) : active?.kind === "terminal" ? (
-				<TerminalSurface lines={data.terminalLines} />
+				<TerminalSurface />
 			) : active?.kind === "files" ? (
-				<FilesSurface files={data.files} />
+				<FilesSurface />
 			) : active?.kind === "browser" ? (
 				<BrowserSurface />
 			) : active?.kind === "agents" ? (
-				<AgentsSurface />
+				<AgentsSurface status={status} />
 			) : null}
 		</aside>
 	);

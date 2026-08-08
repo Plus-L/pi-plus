@@ -10,7 +10,7 @@
 - **会话管理**：会话列表（自动标题 + 时间戳 + 当前高亮）、新建/切换、跨项目历史会话（SessionManager）
 - **流式消息**：thinking 与正文分离（独立折叠区）、streaming blinking caret、消息状态机（queued → thinking → streaming → complete / error / stopped）、Stop / Regenerate
 - **工具调用折叠卡片**：write/edit/bash 等工具参数与结果折叠为摘要，点击展开；每类工具专用渲染
-- **右面板（tabbed）**：变更文件树 / Diff / 终端并存，可拖拽调宽、可开合
+- **右面板（5 大交互能力）**：Terminal（node-pty 真实交互 PTY）/ Files（目录树浏览+读/写，带路径穿越防护）/ Diff（真实 git diff vs HEAD，+/− 着色）/ Browser（内嵌 webview 预览 app dev server）/ Agents（当前 agent 实时状态：streaming/model/thinking/context）并存，可拖拽调宽、可开合
 - **模型选择 + thinking 等级**：从引擎拉取可用模型与 thinking levels，动态切换
 - **首页（HomePage）**：空会话 hero —— 目录输入、最近目录、快速开始
 - **设置页（SettingsOverlay）**：全屏 overlay，分区 General / Appearance / Models / Providers / Sessions / Keybindings / About
@@ -25,7 +25,17 @@
 | 动效 | motion |
 | 图标 | @tabler/icons-react |
 | 字体 | Geist + Geist Mono |
+| 终端 | node-pty + @xterm/xterm |
 | 引擎 | @earendil-works/pi-coding-agent（RpcClient + SessionManager） |
+
+## 原生模块构建（node-pty）
+
+右面板 Terminal 用 `node-pty`（原生模块）实现真实交互 PTY。Windows 上需用 `@electron/rebuild` 为 Electron 39 的 ABI 重建，且本机 VS2022 缺 Spectre-mitigation 库时会报 `MSB8040`；已通过把 `node_modules/node-pty/binding.gyp` 与 `deps/winpty/src/winpty.gyp` 中的 `SpectreMitigation: 'Spectre'` 改为 `'false'` 规避。重装依赖后需重新应用该补丁并执行：
+
+```bash
+npm i -D @electron/rebuild
+npx electron-rebuild -f -w node-pty
+```
 
 架构上 renderer 不直接 import 任何 pi 包，全部通过 `preload` 暴露的 `window.pi`（contextBridge IPC）与主进程通信，主进程用 `RpcClient` 以子进程方式 spawn pi CLI。
 

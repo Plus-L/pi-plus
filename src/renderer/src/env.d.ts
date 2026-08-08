@@ -63,6 +63,34 @@ export interface PiDockApi {
 	toggleMaximizeWindow: () => void;
 	closeWindow: () => void;
 	onEvent: (listener: (event: JsonAgentSessionEvent) => void) => () => void;
+	// Right-panel surfaces: PTY / filesystem / git.
+	ptySpawn: (cwd: string) => Promise<{ ok: boolean; error?: string }>;
+	ptyInput: (data: string) => void;
+	ptyResize: (cols: number, rows: number) => void;
+	ptyKill: () => void;
+	ptyData: (listener: (data: string) => void) => () => void;
+	ptyStarted: (listener: () => void) => () => void;
+	ptyExit: (listener: (code: number) => void) => () => void;
+	fsListDir: (
+		p: string,
+	) => Promise<
+		| {
+				ok: true;
+				root: string;
+				entries: Array<{ name: string; path: string; type: "file" | "dir" }>;
+		  }
+		| { ok: false; error: string }
+	>;
+	fsReadFile: (
+		p: string,
+	) => Promise<{ ok: true; content: string } | { ok: false; error: string }>;
+	fsWriteFile: (
+		p: string,
+		content: string,
+	) => Promise<{ ok: true } | { ok: false; error: string }>;
+	gitDiffFile: (
+		p: string,
+	) => Promise<{ ok: true; diff: string } | { ok: false; error: string }>;
 }
 
 declare global {
