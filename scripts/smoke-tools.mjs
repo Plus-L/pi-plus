@@ -10,7 +10,7 @@ const indexUrl = import.meta.resolve("@earendil-works/pi-coding-agent");
 const pkgRoot = dirname(dirname(fileURLToPath(indexUrl)));
 const cliPath = join(pkgRoot, "dist/cli.js");
 
-const workDir = mkdtempSync(join(tmpdir(), "pi-desk-tool-"));
+const workDir = mkdtempSync(join(tmpdir(), "pi-plus-tool-"));
 const client = new RpcClient({ cwd: workDir, cliPath });
 
 async function main() {
@@ -30,7 +30,7 @@ async function main() {
 
   console.log("--- prompt: create hello.txt and show its content ---");
   await client.prompt(
-    "Create a file hello.txt containing the line 'hello from pi-desk-gui' using the write tool, then run a bash command to print its content. Do not do anything else.",
+    "Create a file hello.txt containing the line 'hello from pi-plus' using the write tool, then run a bash command to print its content. Do not do anything else.",
   );
   await client.waitForIdle(180000);
   unsub();
@@ -48,7 +48,7 @@ async function main() {
   let fileOk = false;
   try {
     const content = readFileSync(join(workDir, "hello.txt"), "utf8");
-    fileOk = content.includes("hello from pi-desk-gui");
+    fileOk = content.includes("hello from pi-plus");
     console.log("--- hello.txt content:", JSON.stringify(content));
   } catch {
     console.log("--- hello.txt not found (agent may have used a different path)");

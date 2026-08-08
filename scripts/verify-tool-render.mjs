@@ -1,6 +1,6 @@
 // Verify frontend transcript.ts rendering against a REAL captured event flow
 // (from smoke-tools.mjs run: write + pwsh, deepseek).
-import { buildTranscript } from "../src/renderer/src/transcript.ts";
+import { buildTranscript, groupBlocks } from "../src/renderer/src/transcript.ts";
 
 const realEvents = [
   { type: "message_start", message: { role: "user", content: [{ type: "text", text: "Create hello.txt…" }] } },
@@ -9,7 +9,7 @@ const realEvents = [
     type: "tool_execution_start",
     toolCallId: "tc1",
     toolName: "write",
-    args: { path: "C:/tmp/hello.txt", content: "hello from pi-desk-gui" },
+    args: { path: "C:/tmp/hello.txt", content: "hello from pi-plus" },
   },
   {
     type: "tool_execution_end",
@@ -28,14 +28,14 @@ const realEvents = [
     type: "tool_execution_update",
     toolCallId: "tc2",
     toolName: "pwsh",
-    partialResult: { content: [{ type: "text", text: "hello from pi-desk-gui" }] },
+    partialResult: { content: [{ type: "text", text: "hello from pi-plus" }] },
   },
   {
     type: "tool_execution_end",
     toolCallId: "tc2",
     toolName: "pwsh",
     isError: false,
-    result: { content: [{ type: "text", text: "hello from pi-desk-gui" }] },
+    result: { content: [{ type: "text", text: "hello from pi-plus" }] },
   },
   { type: "message_start", message: { role: "assistant", content: [{ type: "text", text: "Done." }] } },
   { type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "Done." }] } },
@@ -60,12 +60,20 @@ const writeText =
   writeOut && typeof writeOut === "object" && Array.isArray(writeOut.content)
     ? writeOut.content.map((c) => (c && typeof c === "object" && "text" in c ? String(c.text) : "")).join("")
     : String(writeOut ?? "");
+
+// In this real sequence the tools fired BEFORE any assistant message, so they
+// are orphans (parentIndex === null) and must render as standalone cards.
+const groups = groupBlocks(t.blocks);
+const orphanCount = groups.filter((g) => g.kind === "tool").length;
 const ok =
   tools.length === 2 &&
   writeCard?.kind === "tool" &&
   writeCard.status === "done" &&
   writeText.includes("Successfully wrote") &&
   pwshCard?.kind === "tool" &&
-  pwshCard.status === "done";
+  pwshCard.status === "done" &&
+  orphanCount === 2 &&
+  writeCard.parentIndex === null &&
+  pwshCard.parentIndex === null;
 console.log(ok ? "TOOL RENDER OK" : "TOOL RENDER MISMATCH");
 process.exit(ok ? 0 : 1);

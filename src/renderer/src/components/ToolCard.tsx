@@ -1,10 +1,39 @@
+import { useState } from "react";
+import {
+  IconChevronRight,
+  IconFileText,
+  IconTerminal2,
+  IconSearch,
+  IconPencil,
+  IconCheck,
+  IconX,
+  IconLoader2,
+} from "@tabler/icons-react";
+import { motion, AnimatePresence } from "motion/react";
 import type { UiBlock } from "../transcript";
 
-const STATUS_STYLE: Record<string, string> = {
-  running: "border-[#1f6feb] text-[#58a6ff]",
-  done: "border-[#238636] text-[#3fb950]",
-  error: "border-red-700 text-red-400",
+type ToolBlock = Extract<UiBlock, { kind: "tool" }>;
+
+/* Tool-type icons stay neutral; color is reserved for STATUS only
+   (running = blue, done = accent, error = red). */
+const TOOL_ICON: Record<string, React.JSX.Element> = {
+  read: <IconFileText size={13} />,
+  write: <IconPencil size={13} />,
+  edit: <IconPencil size={13} />,
+  bash: <IconTerminal2 size={13} />,
+  grep: <IconSearch size={13} />,
+  pwsh: <IconTerminal2 size={13} />,
+  ls: <IconFileText size={13} />,
+  find: <IconSearch size={13} />,
 };
+
+const FALLBACK_ICON = <IconTerminal2 size={13} />;
+
+function StatusGlyph({ status }: { status: ToolBlock["status"] }): React.JSX.Element {
+  if (status === "running") return <IconLoader2 size={12} className="animate-spin text-info-400" />;
+  if (status === "error") return <IconX size={12} className="text-err-400" />;
+  return <IconCheck size={12} className="text-accent-400" />;
+}
 
 /** Extract human text from a tool result (pi returns {content:[{type:"text",text}]}). */
 function resultText(value: unknown): string {
@@ -35,46 +64,64 @@ function argsSummary(args: unknown): { text: string; path?: string } {
   return { text: JSON.stringify(args) };
 }
 
-export function ToolCard({
-  block,
-  onViewFile,
-}: {
-  block: Extract<UiBlock, { kind: "tool" }>;
-  onViewFile?: (path: string) => void;
-}): React.JSX.Element {
-  const status = block.status;
-  const style = STATUS_STYLE[status] ?? STATUS_STYLE.running!;
-  const [color, textColor] = style.split(" ");
-  const summary = block.args !== undefined ? argsSummary(block.args) : { text: "" };
+interface Props {
+  tool: ToolBlock;
+  onOpenDiff: (path: string) => void;
+}
+
+/**
+ * Collapsible tool-call card. Collapsed: one-line summary (name + args).
+ * Expanded: full output. Quiet hairline row; status color is the only hue.
+ */
+export function ToolCard({ tool, onOpenDiff }: Props): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const icon = TOOL_ICON[tool.toolName] ?? FALLBACK_ICON;
+  const summary = tool.args !== undefined ? argsSummary(tool.args) : { text: "" };
+  const output = tool.output !== undefined ? resultText(tool.output) : "";
+  const showOutput = !tool.status.includes("running") && output !== "";
 
   return (
-    <div className={`mb-2 rounded border ${color}`}>
-      <div className={`flex items-center gap-2 px-3 py-1.5 text-xs font-medium ${textColor}`}>
-        <span>{block.toolName}</span>
-        {summary.text !== "" && (
-          <span
-            className={`truncate ${summary.path ? "cursor-pointer text-[#58a6ff] hover:underline" : "text-[#8b949e]"}`}
-            title={summary.text}
-            onClick={summary.path && onViewFile ? () => onViewFile(summary.path!) : undefined}
-          >
-            {summary.text}
-          </span>
-        )}
-        <span className="ml-auto shrink-0">
-          {status === "running" ? (
-            <span className="animate-pulse">…</span>
-          ) : status === "done" ? (
-            <span className="text-[#3fb950]">✓</span>
-          ) : (
-            <span className="text-red-400">✗</span>
-          )}
+    <div className="mb-1.5 max-w-[85%] overflow-hidden rounded-lg border border-ink-700/60 bg-ink-900/50">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="group flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-ink-800/40"
+      >
+        <span className="shrink-0 text-ink-500">{icon}</span>
+        <span className="font-mono text-[12px] text-ink-300">{tool.toolName}</span>
+        <span
+          className={`truncate font-mono text-[11px] ${summary.path ? "cursor-pointer text-accent-400 hover:underline" : "text-ink-500"}`}
+          title={summary.text}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (summary.path) onOpenDiff(summary.path);
+          }}
+        >
+          {summary.text}
         </span>
-      </div>
-      {status !== "running" && block.output !== undefined && resultText(block.output) !== "" && (
-        <pre className="whitespace-pre-wrap border-t border-[#21262d] px-3 py-2 font-mono text-xs text-[#e6edf3]">
-          {resultText(block.output)}
-        </pre>
-      )}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          <StatusGlyph status={tool.status} />
+          <motion.span
+            animate={{ rotate: open ? 90 : 0 }}
+            transition={{ duration: 0.15 }}
+            className="text-ink-600 transition-colors group-hover:text-ink-400"
+          >
+            <IconChevronRight size={12} />
+          </motion.span>
+        </span>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && showOutput && (
+          <motion.pre
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+            className="max-h-72 overflow-auto border-t border-ink-700/60 bg-ink-950/60 px-3 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-ink-400"
+          >
+            {output}
+          </motion.pre>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

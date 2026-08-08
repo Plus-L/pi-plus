@@ -1,5 +1,63 @@
 @import "tailwindcss";
 
+/* ============================================================
+   pi Desk — design tokens (calm product UI, editorial-minimal)
+   One neutral scale, ONE accent (emerald), documented radius
+   scale, hairline borders, no heavy shadows. Geist + Geist Mono
+   self-hosted as variable fonts.
+   Radius system: 6px controls · 8px cards · 12px overlays ·
+   20px composer · full only for tiny pills.
+   ============================================================ */
+
+@font-face {
+  font-family: "Geist";
+  src: url("./fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("./fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  /* Typography */
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "JetBrains Mono", "SF Mono", monospace;
+
+  /* Neutral scale (cool, not warm) — bg → text */
+  --color-ink-950: #0b0d10; /* app background */
+  --color-ink-900: #101318; /* sidebar / footer surface */
+  --color-ink-850: #14181e; /* raised surface */
+  --color-ink-800: #1a1f27; /* hover surface */
+  --color-ink-700: #232a34; /* border strong */
+  --color-ink-600: #3a4350; /* border hairline / faint icons */
+  --color-ink-500: #6b7482; /* meta text */
+  --color-ink-400: #9aa3b0; /* secondary text */
+  --color-ink-300: #c3cad4; /* body text */
+  --color-ink-200: #dfe4ea; /* strong text */
+  --color-ink-100: #f2f4f7; /* headings */
+
+  /* Single accent (saturation < 80%, used sparingly) */
+  --color-accent-300: #6ee7b7;
+  --color-accent-400: #34d399;
+  --color-accent-500: #10b981;
+  --color-accent-600: #059669;
+  --color-accent-700: #047857;
+
+  /* Status */
+  --color-info-400: #38bdf8; /* running tools */
+  --color-err-300: #fca5a5; /* diff deletions text */
+  --color-err-400: #f87171;
+  --color-err-500: #ef4444;
+  --color-warn-400: #fbbf24;
+}
+
 html,
 body,
 #root {
@@ -8,11 +66,64 @@ body,
 }
 
 body {
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11", "liga";
   overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Selection follows the single accent */
+::selection {
+  background: rgb(16 185 129 / 0.24);
+  color: #f2f4f7;
+}
+
+/* Keyboard focus: quiet accent ring, never the browser default */
+:focus-visible {
+  outline: 1.5px solid rgb(52 211 153 / 0.55);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Motion safety: respect reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Thin scrollbars that match the palette */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #232a34 transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #232a34;
+  border-radius: 8px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: #3a4350;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Ambient depth for the home surface: one slow, near-invisible
+   accent glow. Fixed layer, never on a scrolling container. */
+.ambient-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(560px 340px at 50% 30%, rgb(16 185 129 / 0.05), transparent 70%),
+    radial-gradient(900px 600px at 50% 110%, rgb(52 211 153 / 0.03), transparent 70%);
 }
