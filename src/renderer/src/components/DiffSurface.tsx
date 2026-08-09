@@ -22,7 +22,8 @@ const ROW_CLS: Record<DiffRow["kind"], string> = {
 };
 
 function Row({ row }: { row: DiffRow }): React.JSX.Element {
-	const gutter = "w-[3ch] shrink-0 text-right text-[11px] text-ink-700 select-none";
+	const gutter =
+		"w-[3ch] shrink-0 text-right text-[11px] text-ink-700 select-none";
 	if (row.kind === "add" || row.kind === "del" || row.kind === "ctx") {
 		return (
 			<div className={`flex items-baseline ${ROW_CLS[row.kind]}`}>

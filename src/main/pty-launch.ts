@@ -34,7 +34,10 @@ export function windowsCliDirs(): string[] {
 		);
 	}
 	if (env.USERPROFILE) {
-		dirs.push(join(env.USERPROFILE, ".bun", "bin"), join(env.USERPROFILE, "scoop", "shims"));
+		dirs.push(
+			join(env.USERPROFILE, ".bun", "bin"),
+			join(env.USERPROFILE, "scoop", "shims"),
+		);
 	}
 	return dirs;
 }
@@ -45,10 +48,18 @@ export function detectWindowsShell(): string {
 		process.env.ProgramFiles
 			? join(process.env.ProgramFiles, "PowerShell", "7", "pwsh.exe")
 			: "pwsh.exe",
-		join(process.env.windir ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+		join(
+			process.env.windir ?? "C:\\Windows",
+			"System32",
+			"WindowsPowerShell",
+			"v1.0",
+			"powershell.exe",
+		),
 		join(process.env.windir ?? "C:\\Windows", "System32", "cmd.exe"),
 	];
-	return candidates.find((c) => existsSync(c)) ?? process.env.ComSpec ?? "cmd.exe";
+	return (
+		candidates.find((c) => existsSync(c)) ?? process.env.ComSpec ?? "cmd.exe"
+	);
 }
 
 /** First existing PowerShell (pwsh preferred) — the probe interpreter. */
@@ -57,7 +68,13 @@ export function detectPowerShell(): string | null {
 		process.env.ProgramFiles
 			? join(process.env.ProgramFiles, "PowerShell", "7", "pwsh.exe")
 			: "pwsh.exe",
-		join(process.env.windir ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+		join(
+			process.env.windir ?? "C:\\Windows",
+			"System32",
+			"WindowsPowerShell",
+			"v1.0",
+			"powershell.exe",
+		),
 	];
 	return candidates.find((c) => existsSync(c)) ?? null;
 }
@@ -90,7 +107,11 @@ export function mergePriorityPath(
  * Merge known CLI dirs ahead of the existing PATH (case-insensitive dedup on
  * Windows). Delimiter is `;` on Windows, `:` on POSIX.
  */
-export function mergePathDirs(existing: string, dirs: string[], delim: string): string {
+export function mergePathDirs(
+	existing: string,
+	dirs: string[],
+	delim: string,
+): string {
 	return mergePriorityPath([dirs.join(delim), existing], delim);
 }
 
@@ -101,7 +122,11 @@ function extractMarkedPath(output: string): string {
 	const valueStart = start + PATH_START.length;
 	const end = output.indexOf(PATH_END, valueStart);
 	if (end === -1) return "";
-	return output.slice(valueStart, end).replace(/^\r?\n/, "").replace(/\r?\n$/, "").trim();
+	return output
+		.slice(valueStart, end)
+		.replace(/^\r?\n/, "")
+		.replace(/\r?\n$/, "")
+		.trim();
 }
 
 /** Run a probe with a hard timeout; any failure → "". */

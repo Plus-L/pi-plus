@@ -945,6 +945,9 @@ export default function App(): React.JSX.Element {
 					onThemeChange={setTheme}
 					workingStyle={workingStyle}
 					onWorkingStyleChange={setWorkingStyle}
+					models={models}
+					currentModel={model}
+					onSelectModel={handleSetModel}
 				/>
 			)}
 		</div>

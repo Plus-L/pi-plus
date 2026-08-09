@@ -5,7 +5,7 @@ import {
 	IconChevronRight,
 	IconRefresh,
 } from "@tabler/icons-react";
-import { fileIcon, fileIconClass } from "./fileIcons";
+import { FileIcon } from "./fileIcons";
 import { highlight } from "./highlight";
 
 /**
@@ -168,7 +168,6 @@ export function FilesSurface(): React.JSX.Element {
 		const isOpen = expanded.has(node.path);
 		const children = node.type === "dir" ? loaded.get(node.path) : undefined;
 		const status = gitStatus[node.path];
-		const FileIcon = node.type === "file" ? fileIcon(node.name) : null;
 		return (
 			<div key={node.path}>
 				<button
@@ -194,10 +193,11 @@ export function FilesSurface(): React.JSX.Element {
 					) : (
 						<>
 							<span className="w-[11px] shrink-0" />
-							{FileIcon && (
+							{node.type === "file" && (
 								<FileIcon
+									name={node.name}
 									size={ICON_SIZE}
-									className={`shrink-0 ${fileIconClass(node.name)}`}
+									className="shrink-0"
 								/>
 							)}
 						</>

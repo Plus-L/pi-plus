@@ -27,6 +27,7 @@
     "@earendil-works/pi-client": "^0.84.1",
     "@earendil-works/pi-coding-agent": "^0.84.1",
     "@earendil-works/pi-protocol": "^0.84.1",
+    "@pierre/trees": "^1.0.0-beta.6",
     "@tabler/icons-react": "^3.46.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",

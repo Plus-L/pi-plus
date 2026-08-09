@@ -14,6 +14,7 @@ import {
 import { useEscapeClose } from "./useEscapeClose";
 import { THEMES, type ThemeId } from "../themes";
 import { WORKING_STYLES, type WorkingStyleId } from "./WorkingIndicator";
+import type { ModelInfo } from "./ModelPicker";
 
 interface Props {
 	onClose: () => void;
@@ -22,6 +23,9 @@ interface Props {
 	onThemeChange: (theme: ThemeId) => void;
 	workingStyle: WorkingStyleId;
 	onWorkingStyleChange: (style: WorkingStyleId) => void;
+	models: ModelInfo[];
+	currentModel: string;
+	onSelectModel: (compositeId: string) => void;
 }
 
 type SectionId =
@@ -119,6 +123,9 @@ function SectionContent({
 	onThemeChange,
 	workingStyle,
 	onWorkingStyleChange,
+	models,
+	currentModel,
+	onSelectModel,
 }: {
 	id: SectionId;
 	cwd: string;
@@ -126,6 +133,9 @@ function SectionContent({
 	onThemeChange: (theme: ThemeId) => void;
 	workingStyle: WorkingStyleId;
 	onWorkingStyleChange: (style: WorkingStyleId) => void;
+	models: ModelInfo[];
+	currentModel: string;
+	onSelectModel: (compositeId: string) => void;
 }): React.JSX.Element {
 	switch (id) {
 		case "appearance":
@@ -202,11 +212,28 @@ function SectionContent({
 							<div className={label}>Default model</div>
 							<div className={desc}>Used when starting a new session</div>
 						</div>
-						<select className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none">
-							<option>deepseek-v4-pro</option>
-							<option>deepseek-v4-flash</option>
-							<option>glm-5.2</option>
-						</select>
+						<div className="relative">
+							<select
+								value={currentModel}
+								onChange={(e) => onSelectModel(e.target.value)}
+								className="appearance-none rounded-md border border-ink-700 bg-ink-900 py-1 pr-7 pl-2 font-mono text-[12px] text-ink-200 outline-none hover:border-ink-600 max-w-[260px]"
+							>
+								{Array.from(new Set(models.map((m) => m.provider))).map((provider) => (
+									<optgroup key={provider} label={provider}>
+										{models
+											.filter((m) => m.provider === provider)
+											.map((m) => (
+												<option
+													key={`${m.provider}/${m.id}`}
+													value={`${m.provider}/${m.id}`}
+												>
+													{m.id}
+												</option>
+											))}
+									</optgroup>
+								))}
+							</select>
+						</div>
 					</div>
 					<div className={row}>
 						<div>
@@ -396,6 +423,9 @@ export function SettingsOverlay({
 	onThemeChange,
 	workingStyle,
 	onWorkingStyleChange,
+	models,
+	currentModel,
+	onSelectModel,
 }: Props): React.JSX.Element {
 	const [active, setActive] = useState<SectionId>("general");
 	const [query, setQuery] = useState("");
@@ -501,6 +531,9 @@ export function SettingsOverlay({
 						onThemeChange={onThemeChange}
 						workingStyle={workingStyle}
 						onWorkingStyleChange={onWorkingStyleChange}
+						models={models}
+						currentModel={currentModel}
+						onSelectModel={onSelectModel}
 					/>
 				</div>
 			</div>

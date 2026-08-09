@@ -45,11 +45,26 @@ export function parseDiff(raw: string): DiffRow[] {
 			continue;
 		}
 		if (line.startsWith("+")) {
-			rows.push({ kind: "add", text: line.slice(1), oldNo: null, newNo: newNo++ });
+			rows.push({
+				kind: "add",
+				text: line.slice(1),
+				oldNo: null,
+				newNo: newNo++,
+			});
 		} else if (line.startsWith("-")) {
-			rows.push({ kind: "del", text: line.slice(1), oldNo: oldNo++, newNo: null });
+			rows.push({
+				kind: "del",
+				text: line.slice(1),
+				oldNo: oldNo++,
+				newNo: null,
+			});
 		} else if (line.startsWith(" ")) {
-			rows.push({ kind: "ctx", text: line.slice(1), oldNo: oldNo++, newNo: newNo++ });
+			rows.push({
+				kind: "ctx",
+				text: line.slice(1),
+				oldNo: oldNo++,
+				newNo: newNo++,
+			});
 		} else {
 			// "\ No newline at end of file" / trailing empty line.
 			rows.push({ kind: "meta", text: line });

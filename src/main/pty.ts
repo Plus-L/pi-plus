@@ -26,7 +26,9 @@ function send(channel: string, ...args: unknown[]): void {
 
 /** Spawn (or re-spawn) the interactive shell in `cwd`. Env is resolved
  * asynchronously (shell profile PATH probing, cached after first success). */
-export async function spawnTerminal(cwd: string): Promise<{ ok: boolean; error?: string }> {
+export async function spawnTerminal(
+	cwd: string,
+): Promise<{ ok: boolean; error?: string }> {
 	try {
 		if (pty) {
 			try {

@@ -95,7 +95,9 @@ export interface PiDockApi {
 	browserCapture: (
 		wcId: number,
 	) => Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }>;
-	browserDevtools: (wcId: number) => Promise<{ ok: true } | { ok: false; error: string }>;
+	browserDevtools: (
+		wcId: number,
+	) => Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 declare global {

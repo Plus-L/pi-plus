@@ -6,7 +6,12 @@
  */
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mergePathDirs, mergePriorityPath, detectWindowsShell, detectPowerShell } from "./src/main/pty-launch.ts";
+import {
+	mergePathDirs,
+	mergePriorityPath,
+	detectWindowsShell,
+	detectPowerShell,
+} from "./src/main/pty-launch.ts";
 
 function run(): void {
 	// New dirs prepended; existing entries kept after (Windows `;`, case-insensitive dedup).

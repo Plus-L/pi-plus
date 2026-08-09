@@ -207,9 +207,9 @@ export function BrowserSurface(): React.JSX.Element {
 		setPicked(null);
 		setPicking(true);
 		try {
-			const result = (await wv.executeJavaScript(PICK_SCRIPT)) as
-				| PickedElement
-				| null;
+			const result = (await wv.executeJavaScript(
+				PICK_SCRIPT,
+			)) as PickedElement | null;
 			if (token !== pickToken.current) return; // superseded / navigated away
 			if (result) setPicked(result);
 		} catch {
@@ -248,7 +248,9 @@ export function BrowserSurface(): React.JSX.Element {
 
 	function copy(kind: "css" | "xpath"): void {
 		if (!picked) return;
-		void navigator.clipboard.writeText(kind === "css" ? picked.css : picked.xpath);
+		void navigator.clipboard.writeText(
+			kind === "css" ? picked.css : picked.xpath,
+		);
 		setCopied(kind);
 		setTimeout(() => setCopied((c) => (c === kind ? null : c)), 1200);
 	}
@@ -324,11 +326,7 @@ export function BrowserSurface(): React.JSX.Element {
 				>
 					<IconCamera size={13} />
 				</button>
-				<button
-					onClick={openDevtools}
-					className={toolbarBtn}
-					title="DevTools"
-				>
+				<button onClick={openDevtools} className={toolbarBtn} title="DevTools">
 					<IconBug size={13} />
 				</button>
 			</div>
@@ -367,7 +365,10 @@ export function BrowserSurface(): React.JSX.Element {
 							<span className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-[10px] text-accent-300">
 								{picked.tag}
 							</span>
-							<span className="min-w-0 flex-1 truncate text-[11px] text-ink-500" title={picked.text}>
+							<span
+								className="min-w-0 flex-1 truncate text-[11px] text-ink-500"
+								title={picked.text}
+							>
 								{picked.text || "(no text)"}
 							</span>
 							<button
@@ -380,7 +381,9 @@ export function BrowserSurface(): React.JSX.Element {
 						</div>
 						<div className="flex items-center gap-1.5 font-mono text-[11px]">
 							<span className="shrink-0 text-[10px] text-ink-600">CSS</span>
-							<span className="min-w-0 flex-1 truncate text-ink-200">{picked.css}</span>
+							<span className="min-w-0 flex-1 truncate text-ink-200">
+								{picked.css}
+							</span>
 							<button
 								onClick={() => copy("css")}
 								className="rounded p-1 text-ink-500 transition-colors hover:bg-ink-700/40 hover:text-ink-300"
@@ -395,7 +398,9 @@ export function BrowserSurface(): React.JSX.Element {
 						</div>
 						<div className="mt-1 flex items-center gap-1.5 font-mono text-[11px]">
 							<span className="shrink-0 text-[10px] text-ink-600">XPATH</span>
-							<span className="min-w-0 flex-1 truncate text-ink-200">{picked.xpath}</span>
+							<span className="min-w-0 flex-1 truncate text-ink-200">
+								{picked.xpath}
+							</span>
 							<button
 								onClick={() => copy("xpath")}
 								className="rounded p-1 text-ink-500 transition-colors hover:bg-ink-700/40 hover:text-ink-300"

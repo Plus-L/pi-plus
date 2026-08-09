@@ -109,7 +109,10 @@ export function registerGitIpc(): void {
 									"git",
 									["diff", "--no-index", "--no-color", empty, rel],
 									{ cwd: repo, maxBuffer: 10 * 1024 * 1024 },
-									(noIndexErr: ExecFileException | null, noIndexOut: string) => {
+									(
+										noIndexErr: ExecFileException | null,
+										noIndexOut: string,
+									) => {
 										// --no-index exits 1 when the files differ.
 										const diffed =
 											(!noIndexErr || noIndexErr.code === 1) && noIndexOut;
