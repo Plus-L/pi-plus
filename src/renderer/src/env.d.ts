@@ -92,6 +92,10 @@ export interface PiDockApi {
 	gitStatus: () => Promise<
 		{ ok: true; status: Record<string, string> } | { ok: false; error: string }
 	>;
+	browserCapture: (
+		wcId: number,
+	) => Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }>;
+	browserDevtools: (wcId: number) => Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 declare global {

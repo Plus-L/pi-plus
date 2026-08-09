@@ -1,6 +1,6 @@
 import { spawn, type IPty } from "node-pty";
 import { type BrowserWindow, ipcMain } from "electron";
-import { terminalLaunch } from "./pty-launch";
+import { resolveTerminalEnv } from "./pty-launch";
 
 /**
  * Interactive PTY terminal manager.
@@ -24,8 +24,9 @@ function send(channel: string, ...args: unknown[]): void {
 	if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
 }
 
-/** Spawn (or re-spawn) the interactive shell in `cwd`. */
-export function spawnTerminal(cwd: string): { ok: boolean; error?: string } {
+/** Spawn (or re-spawn) the interactive shell in `cwd`. Env is resolved
+ * asynchronously (shell profile PATH probing, cached after first success). */
+export async function spawnTerminal(cwd: string): Promise<{ ok: boolean; error?: string }> {
 	try {
 		if (pty) {
 			try {
@@ -35,7 +36,7 @@ export function spawnTerminal(cwd: string): { ok: boolean; error?: string } {
 			}
 			pty = null;
 		}
-		const { shell, env } = terminalLaunch();
+		const { shell, env } = await resolveTerminalEnv();
 		pty = spawn(shell, [], {
 			name: "xterm-256color",
 			cols: 90,

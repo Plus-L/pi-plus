@@ -12,6 +12,7 @@ import {
 import { TerminalSurface } from "./TerminalSurface";
 import { FilesSurface } from "./FilesSurface";
 import { BrowserSurface } from "./BrowserSurface";
+import { DiffSurface } from "./DiffSurface";
 import { AgentsSurface, type AgentStatus } from "./AgentsSurface";
 
 export type SurfaceKind = "diff" | "terminal" | "files" | "browser" | "agents";
@@ -38,91 +39,6 @@ const TAB_ICON: Record<SurfaceKind, React.JSX.Element> = {
 	browser: <IconGlobe size={13} />,
 	agents: <IconRobot size={13} />,
 };
-
-function DiffSurface({ path }: { path: string }): React.JSX.Element {
-	const [diff, setDiff] = useState<string | null>(null);
-	const [loading, setLoading] = useState(true);
-	const [err, setErr] = useState<string | null>(null);
-
-	useEffect(() => {
-		let alive = true;
-		setLoading(true);
-		setErr(null);
-		setDiff(null);
-		if (!window.pi) {
-			setLoading(false);
-			return;
-		}
-		window.pi
-			.gitDiffFile(path)
-			.then((res) => {
-				if (!alive) return;
-				if (res.ok) setDiff(res.diff);
-				else setErr(res.error);
-			})
-			.finally(() => alive && setLoading(false));
-		return () => {
-			alive = false;
-		};
-	}, [path]);
-
-	if (loading) {
-		return (
-			<div className="flex h-full flex-col items-center justify-center gap-2 p-6">
-				<IconFileDiff size={24} className="animate-pulse text-ink-700" />
-				<div className="text-[12px] text-ink-500">Loading diff…</div>
-			</div>
-		);
-	}
-
-	if (err) {
-		return (
-			<div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-				<IconFileDiff size={24} className="text-ink-700" />
-				<div className="text-[12px] text-ink-500">No diff for {path}</div>
-				<div className="max-w-[280px] text-[11px] text-ink-600">{err}</div>
-			</div>
-		);
-	}
-
-	if (!diff) {
-		return (
-			<div className="flex h-full flex-col items-center justify-center gap-2 p-6">
-				<IconFileDiff size={24} className="text-ink-700" />
-				<div className="text-[12px] text-ink-500">No changes vs HEAD</div>
-				<div className="text-[11px] text-ink-600">
-					This file has no uncommitted git diff.
-				</div>
-			</div>
-		);
-	}
-
-	return (
-		<div className="flex-1 overflow-auto p-3">
-			<pre className="font-mono text-[12px] leading-relaxed whitespace-pre-wrap">
-				{diff.split("\n").map((line, i) => {
-					let cls = "text-ink-400";
-					if (line.startsWith("+") && !line.startsWith("+++"))
-						cls = "bg-accent-500/15 pl-1 text-accent-300";
-					else if (line.startsWith("-") && !line.startsWith("---"))
-						cls = "bg-err-500/15 pl-1 text-err-300";
-					else if (line.startsWith("@@")) cls = "text-ink-500";
-					else if (
-						line.startsWith("+++") ||
-						line.startsWith("---") ||
-						/ → /.test(line.slice(0, 60)) // renames: "old.ts -> new.ts"
-					)
-						cls = "text-ink-500";
-					return (
-						<span key={i} className={`block ${cls}`}>
-							{line}
-						</span>
-					);
-				})}
-			</pre>
-		</div>
-	);
-}
 
 /** Tab label; diff tabs show the basename, truncated to 10 chars + ellipsis. */
 function tabTitle(t: RightTab): string {

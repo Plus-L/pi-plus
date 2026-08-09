@@ -145,7 +145,9 @@ already the invocation name (skills arrive as `skill:<name>`), so inserting
 High-frequency UI is the #1 recurring failure mode in this repo (see
 "Renderer performance" above). It is a standing requirement, not a review
 step: watch for it *while* coding, and self-review for it before declaring a
-task complete.
+task complete. **Every task that touches rendering or data flow must end
+with a self-audit for performance defects** — this is part of "done", not an
+optional extra.
 
 While writing:
 
@@ -175,6 +177,18 @@ rendering or data flow):
 If any answer is "yes", fix it where the shared cause lives (root cause, not
 symptom) before marking the task complete. Performance defects are treated
 like correctness defects: a task is not done with a known perf regression.
+
+Self-audit checklist (run AFTER finishing, before claiming done):
+
+1. New IPC / injected scripts: any listener or handler that runs per
+   event/keystroke/pointer-move? Throttle (rAF / debounce) or gate it.
+2. New parse/transform: is it memoized on its real dependency, or does it
+   re-run on every render? (diff parsing, highlighting, tree building)
+3. New large lists: stable keys, no per-render rebuild, no virtualization
+   skipped when a list can realistically exceed a few thousand rows?
+4. Any blocking work on the main process that should be async/time-boxed
+   (git spawns, shell env probes)? Fail silently, never block the UI.
+5. Did I add a dependency for something a few lines could do?
 
 # 可参考项目
 

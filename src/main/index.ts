@@ -12,6 +12,8 @@ import {
 } from "./pty";
 import { registerFsIpc, setFsRoot } from "./fs";
 import { registerGitIpc, setGitRoot } from "./git";
+import { registerBrowserIpc } from "./browser";
+import { resolveTerminalEnv } from "./pty-launch";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
@@ -97,6 +99,9 @@ async function startAgent(cwd: string): Promise<void> {
 	setFsRoot(cwd);
 	setGitRoot(cwd);
 	spawnTerminal(cwd);
+	// Warm the terminal env probe cache (shell profile PATH) in the
+	// background so the first terminal open doesn't wait on it.
+	void resolveTerminalEnv().catch(() => undefined);
 }
 
 function teardown(): void {
@@ -211,6 +216,7 @@ app.whenReady().then(() => {
 	registerPtyIpc();
 	registerFsIpc();
 	registerGitIpc();
+	registerBrowserIpc();
 
 	ipcMain.handle("pi:start", (_e, cwd: string) => startAgent(cwd));
 	ipcMain.handle(

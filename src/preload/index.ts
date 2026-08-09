@@ -44,6 +44,8 @@ const api = {
 		ipcRenderer.invoke("fs:writeFile", p, content),
 	gitStatus: () => ipcRenderer.invoke("git:status"),
 	gitDiffFile: (p: string) => ipcRenderer.invoke("git:diffFile", p),
+	browserCapture: (wcId: number) => ipcRenderer.invoke("browser:capture", wcId),
+	browserDevtools: (wcId: number) => ipcRenderer.invoke("browser:devtools", wcId),
 	// Frameless-window controls (fire-and-forget).
 	minimizeWindow: () => ipcRenderer.send("win:minimize"),
 	toggleMaximizeWindow: () => ipcRenderer.send("win:toggleMaximize"),
