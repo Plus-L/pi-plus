@@ -249,8 +249,9 @@ export function Composer({
 					onSelect={selectCommand}
 				/>
 
-				{/* Surface: rounded-20px like t3code */}
-				<div className="rounded-[20px] border border-ink-700 bg-ink-850 p-3 transition-colors shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_8px_24px_rgba(0,0,0,0.18)] focus-within:border-ink-600">
+				{/* Surface: rounded-20px like t3code. Focus gets the single accent
+				    moment of the composer: a soft accent-tinted border. */}
+				<div className="rounded-[20px] border border-ink-700 bg-ink-850 p-3 transition-colors shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_8px_24px_rgba(0,0,0,0.18)] focus-within:border-accent-500/45">
 					{/* Prompt editor */}
 					<textarea
 						value={draft}
@@ -307,7 +308,7 @@ export function Composer({
 							{running ? (
 								<button
 									onClick={onStop}
-									className="flex h-8 items-center gap-1.5 rounded-md bg-ink-100 px-2.5 text-[12px] font-medium text-ink-900 transition-colors hover:bg-ink-200"
+									className="flex h-8 items-center gap-1.5 rounded-md bg-ink-100 px-2.5 text-[12px] font-medium text-ink-900 transition-all hover:bg-ink-200 active:scale-[0.97]"
 									title="Stop"
 								>
 									<IconSquare size={13} fill="currentColor" />

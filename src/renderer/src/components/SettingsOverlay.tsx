@@ -11,6 +11,7 @@ import {
 	IconArchive,
 	IconSearch,
 } from "@tabler/icons-react";
+import { motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
 import { THEMES, type ThemeId } from "../themes";
 import { WORKING_STYLES, type WorkingStyleId } from "./WorkingIndicator";
@@ -117,7 +118,7 @@ const SECTIONS: {
 ];
 
 const row =
-	"flex items-center justify-between border-b border-ink-700/70 px-4 py-3";
+	"flex items-center justify-between border-b border-ink-700/50 px-4 py-3 last:border-b-0";
 const label = "text-[13px] text-ink-300";
 const desc = "text-[11px] text-ink-500 mt-0.5";
 
@@ -453,6 +454,9 @@ function SectionContent({
  * Settings — hermes OverlaySplitLayout pattern: left nav rail + right content.
  * Full-screen overlay over the app. Static shell for now; real read/write
  * (cwd, theme, providers) lands in a later iteration.
+ *
+ * Root is a motion element so App's AnimatePresence can run the exit
+ * animation (backdrop fade + panel settle).
  */
 export function SettingsOverlay({
 	onClose,
@@ -473,6 +477,7 @@ export function SettingsOverlay({
 	const [query, setQuery] = useState("");
 	const groups = ["App", "Workspace"];
 	useEscapeClose(true, onClose);
+	const reduce = useReducedMotion();
 
 	const q = query.trim().toLowerCase();
 	const visible = SECTIONS.filter(
@@ -481,11 +486,25 @@ export function SettingsOverlay({
 	const activeSection = SECTIONS.find((s) => s.id === active) ?? SECTIONS[0]!;
 
 	return (
-		<div
-			className="fixed inset-0 z-50 flex bg-black/60 backdrop-blur-sm"
+		<motion.div
+			initial={reduce ? false : { opacity: 0 }}
+			animate={{ opacity: 1 }}
+			exit={{ opacity: 0 }}
+			transition={{ duration: reduce ? 0 : 0.16 }}
+			/* No backdrop-blur: engine output may keep streaming under the
+			   overlay; a blurred scrim would re-composite the window per token. */
+			className="fixed inset-0 z-50 flex bg-black/70"
 			onClick={onClose}
 		>
-			<div
+			<motion.div
+				initial={reduce ? false : { opacity: 0, y: 14, scale: 0.98 }}
+				animate={{ opacity: 1, y: 0, scale: 1 }}
+				exit={reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.99 }}
+				transition={
+					reduce
+						? { duration: 0 }
+						: { type: "spring", stiffness: 420, damping: 36, mass: 0.9 }
+				}
 				className="m-auto flex h-[80%] w-[85%] max-w-[900px] overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
 				onClick={(e) => e.stopPropagation()}
 			>
@@ -566,23 +585,31 @@ export function SettingsOverlay({
 							</button>
 						)}
 					</div>
-					<SectionContent
-						id={activeSection.id}
-						cwd={cwd}
-						theme={theme}
-						onThemeChange={onThemeChange}
-						workingStyle={workingStyle}
-						onWorkingStyleChange={onWorkingStyleChange}
-						models={models}
-						currentModel={currentModel}
-						onSelectModel={onSelectModel}
-						diffWrap={diffWrap}
-						onDiffWrapChange={onDiffWrapChange}
-						lang={lang}
-						onLangChange={onLangChange}
-					/>
+					{/* Section content crossfades on nav switch (state transition cue) */}
+					<motion.div
+						key={activeSection.id}
+						initial={reduce ? false : { opacity: 0, x: 8 }}
+						animate={{ opacity: 1, x: 0 }}
+						transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+					>
+						<SectionContent
+							id={activeSection.id}
+							cwd={cwd}
+							theme={theme}
+							onThemeChange={onThemeChange}
+							workingStyle={workingStyle}
+							onWorkingStyleChange={onWorkingStyleChange}
+							models={models}
+							currentModel={currentModel}
+							onSelectModel={onSelectModel}
+							diffWrap={diffWrap}
+							onDiffWrapChange={onDiffWrapChange}
+							lang={lang}
+							onLangChange={onLangChange}
+						/>
+					</motion.div>
 				</div>
-			</div>
-		</div>
+			</motion.div>
+		</motion.div>
 	);
 }

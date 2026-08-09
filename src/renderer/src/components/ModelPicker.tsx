@@ -7,6 +7,7 @@ import {
 	IconPlus,
 	IconCheck,
 } from "@tabler/icons-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
 
 export interface ModelInfo {
@@ -60,6 +61,9 @@ function contextLabel(contextWindow: number): string {
  * Model picker dialog — hermes ModelPickerDialog pattern: a dialog with a
  * cmdk-style search box and provider-grouped model list. Adds a thinking
  * (effort) selector, mirroring the model + effort pairing.
+ *
+ * Mounted persistently so AnimatePresence can run the exit animation; the
+ * dialog body is a separate component so its search state resets per open.
  */
 export function ModelPicker({
 	open,
@@ -70,11 +74,37 @@ export function ModelPicker({
 	thinkingLevel,
 	onThinkingChange,
 	thinkingLevels,
-}: Props): React.JSX.Element | null {
-	const [search, setSearch] = useState("");
+}: Props): React.JSX.Element {
 	useEscapeClose(open, onClose);
 
-	if (!open) return null;
+	return (
+		<AnimatePresence>
+			{open && (
+				<ModelPickerDialog
+					onClose={onClose}
+					currentModel={currentModel}
+					onSelect={onSelect}
+					models={models}
+					thinkingLevel={thinkingLevel}
+					onThinkingChange={onThinkingChange}
+					thinkingLevels={thinkingLevels}
+				/>
+			)}
+		</AnimatePresence>
+	);
+}
+
+function ModelPickerDialog({
+	onClose,
+	currentModel,
+	onSelect,
+	models,
+	thinkingLevel,
+	onThinkingChange,
+	thinkingLevels,
+}: Omit<Props, "open">): React.JSX.Element {
+	const [search, setSearch] = useState("");
+	const reduce = useReducedMotion();
 
 	const q = search.trim().toLowerCase();
 	const providers = new Set(models.map((m) => m.provider));
@@ -83,11 +113,26 @@ export function ModelPicker({
 		currentModel;
 
 	return (
-		<div
-			className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+		<motion.div
+			initial={reduce ? false : { opacity: 0 }}
+			animate={{ opacity: 1 }}
+			exit={{ opacity: 0 }}
+			transition={{ duration: reduce ? 0 : 0.16 }}
+			/* No backdrop-blur: the transcript keeps streaming under an open
+			   modal, and a blurred scrim would re-composite the whole window on
+			   every token. A 70% scrim reads the same at zero repaint cost. */
+			className="fixed inset-0 z-50 flex items-center justify-center bg-black/70"
 			onClick={onClose}
 		>
-			<div
+			<motion.div
+				initial={reduce ? false : { opacity: 0, y: 12, scale: 0.97 }}
+				animate={{ opacity: 1, y: 0, scale: 1 }}
+				exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
+				transition={
+					reduce
+						? { duration: 0 }
+						: { type: "spring", stiffness: 480, damping: 38, mass: 0.9 }
+				}
 				className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
 				onClick={(e) => e.stopPropagation()}
 			>
@@ -212,7 +257,7 @@ export function ModelPicker({
 						{THINKING_DESC[thinkingLevel] ?? ""}
 					</div>
 				</div>
-			</div>
-		</div>
+			</motion.div>
+		</motion.div>
 	);
 }

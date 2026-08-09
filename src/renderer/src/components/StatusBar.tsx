@@ -6,6 +6,7 @@ import {
 	IconCheck,
 	IconHelpCircle,
 } from "@tabler/icons-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
 
 export type EngineStatus = "idle" | "connecting" | "connected" | "error";
@@ -39,6 +40,7 @@ export function StatusBar({
 	const over90 = contextUsage !== null && contextUsage > 90;
 	const [helpOpen, setHelpOpen] = useState(false);
 	useEscapeClose(helpOpen, () => setHelpOpen(false));
+	const reduce = useReducedMotion();
 
 	return (
 		<footer className="relative flex h-8 shrink-0 items-stretch justify-between gap-2 border-t border-ink-700/50 bg-ink-900 px-1.5 text-[12px] text-ink-500 select-none">
@@ -81,14 +83,14 @@ export function StatusBar({
 				{/* Context usage bar */}
 				<div className="flex items-center gap-1.5 px-1.5">
 					<span className="hidden text-ink-600 md:inline">context</span>
-					<div className="h-[5px] w-16 overflow-hidden rounded-full bg-ink-700">
-						<div
-							className={`h-full rounded-full transition-all ${over90 ? "bg-err-500/80" : "bg-accent-500/80"}`}
-							style={{
-								width: `${Math.min(100, Math.max(0, contextUsage ?? 0))}%`,
-							}}
-						/>
-					</div>
+				<div className="h-[5px] w-16 overflow-hidden rounded-full bg-ink-700">
+					<div
+						className={`h-full rounded-full transition-[width] duration-500 ease-out ${over90 ? "bg-err-500/80" : "bg-accent-500/80"}`}
+						style={{
+							width: `${Math.min(100, Math.max(0, contextUsage ?? 0))}%`,
+						}}
+					/>
+				</div>
 					<span
 						className={`font-mono ${over90 ? "text-err-400" : "text-ink-500"}`}
 					>
@@ -111,6 +113,7 @@ export function StatusBar({
 					<IconHelpCircle size={14} />
 				</button>
 
+			<AnimatePresence>
 				{helpOpen && (
 					<>
 						{/* Invisible click-outside catcher */}
@@ -118,7 +121,16 @@ export function StatusBar({
 							className="fixed inset-0 z-40"
 							onClick={() => setHelpOpen(false)}
 						/>
-						<div
+						<motion.div
+							initial={reduce ? false : { opacity: 0, y: 6, scale: 0.98 }}
+							animate={{ opacity: 1, y: 0, scale: 1 }}
+							exit={reduce ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.99 }}
+							transition={
+								reduce
+									? { duration: 0 }
+									: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+							}
+							style={{ transformOrigin: "100% 100%" }}
 							className="absolute right-0 bottom-full mb-2 z-50 max-h-[70vh] w-72 overflow-y-auto rounded-[12px] border border-ink-700 bg-ink-900 p-1.5 shadow-[0_18px_44px_-18px_rgba(0,0,0,0.8),0_1px_0_rgba(255,255,255,0.04)_inset]"
 							onClick={(e) => e.stopPropagation()}
 						>
@@ -138,9 +150,10 @@ export function StatusBar({
 									</span>
 								</div>
 							))}
-						</div>
+						</motion.div>
 					</>
 				)}
+			</AnimatePresence>
 			</div>
 		</footer>
 	);
