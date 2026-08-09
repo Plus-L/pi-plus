@@ -1,14 +1,14 @@
 import {
-	IconMinus,
-	IconSquare,
-	IconX,
-	IconLayoutSidebarLeftCollapse,
-	IconLayoutSidebarLeftExpand,
-	IconLayoutSidebarRightCollapse,
-	IconLayoutSidebarRightExpand,
-	IconGitBranch,
-	IconChevronDown,
-} from "@tabler/icons-react";
+	Minus,
+	Square,
+	X,
+	PanelLeftClose,
+	PanelLeftOpen,
+	PanelRightClose,
+	PanelRightOpen,
+	GitBranch,
+	ChevronDown,
+} from "lucide-react";
 import { OpenMenu } from "./OpenMenu";
 
 interface Props {
@@ -42,9 +42,9 @@ export function TitleBar({
 					title={leftCollapsed ? "Expand sidebar" : "Collapse sidebar"}
 				>
 					{leftCollapsed ? (
-						<IconLayoutSidebarLeftExpand size={15} />
+						<PanelLeftOpen size={15} />
 					) : (
-						<IconLayoutSidebarLeftCollapse size={15} />
+						<PanelLeftClose size={15} />
 					)}
 				</button>
 				<div className="flex items-center gap-2 pl-1">
@@ -63,9 +63,9 @@ export function TitleBar({
 					className="flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-mono text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
 					title="Git actions"
 				>
-					<IconGitBranch size={13} />
+					<GitBranch size={13} />
 					<span className="hidden sm:inline">main</span>
-					<IconChevronDown size={11} className="text-ink-600" />
+					<ChevronDown size={11} className="text-ink-600" />
 				</button>
 				<OpenMenu cwd={cwd} />
 				<button
@@ -74,9 +74,9 @@ export function TitleBar({
 					title={rightCollapsed ? "Expand panel" : "Collapse panel"}
 				>
 					{rightCollapsed ? (
-						<IconLayoutSidebarRightExpand size={15} />
+						<PanelRightOpen size={15} />
 					) : (
-						<IconLayoutSidebarRightCollapse size={15} />
+						<PanelRightClose size={15} />
 					)}
 				</button>
 
@@ -87,21 +87,21 @@ export function TitleBar({
 					className="flex w-11 items-center justify-center text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
 					title="Minimize"
 				>
-					<IconMinus size={14} />
+					<Minus size={14} />
 				</button>
 				<button
 					onClick={() => window.pi?.toggleMaximizeWindow()}
 					className="flex w-11 items-center justify-center text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
 					title="Maximize"
 				>
-					<IconSquare size={12} />
+					<Square size={12} />
 				</button>
 				<button
 					onClick={() => window.pi?.closeWindow()}
 					className="flex w-11 items-center justify-center text-ink-500 transition-colors hover:bg-err-500 hover:text-ink-100"
 					title="Close"
 				>
-					<IconX size={14} />
+					<X size={14} />
 				</button>
 			</div>
 		</div>
