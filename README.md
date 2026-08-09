@@ -2,8 +2,6 @@
 
 基于 [pi](https://github.com/earendil-works/pi-coding-agent)（本地 monorepo `@earendil-works/pi-coding-agent`）的桌面端 GUI。用 Electron 包一层壳，把 pi 这个 TUI 编码代理变成可视化聊天界面，同时保留它作为完整 coding agent 的全部能力（会话、工具调用、多模型、thinking 控制）。
 
-> 目前处于原型/开发阶段（`0.1.0`）。核心交互已跑通，打包分发尚未配置。
-
 ## 特性
 
 - **引擎自动预加载**：应用启动即 spawn pi 引擎，无需手动 Start，头部状态栏显示 connected / loading / error

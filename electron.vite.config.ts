@@ -45,6 +45,14 @@ export default defineConfig({
 				"@renderer": resolve("src/renderer/src"),
 			},
 		},
+		// Default 5173 lands inside a WinNAT (Hyper-V / Docker Desktop / WSL)
+		// reserved TCP range on this machine -> bind fails with EACCES even though
+		// the port is free. 3173 sits below the reservation clusters (~4710+).
+		// electron-vite injects the matching ELECTRON_RENDERER_URL automatically.
+		server: {
+			port: 3173,
+			strictPort: true,
+		},
 		plugins: [react(), tailwindcss()],
 	},
 });

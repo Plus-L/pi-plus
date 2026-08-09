@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconArrowDown, IconX } from "@tabler/icons-react";
 import { SessionSidebar, type SessionInfo } from "./components/SessionSidebar";
 import { SessionTabs, type SessionTabItem } from "./components/SessionTabs";
@@ -580,6 +580,20 @@ export default function App(): React.JSX.Element {
 		patchTab(activeTab.id, { input: value });
 	}
 
+	// Agent status for the Agents surface. Memoized so RightPanel (memoized)
+	// doesn't re-render on every transcript token during streaming - only when
+	// one of these discrete values actually changes.
+	const agentStatus = useMemo(
+		() => ({
+			engineStatus,
+			running,
+			model,
+			thinkingLevel,
+			contextPercent: contextUsage,
+		}),
+		[engineStatus, running, model, thinkingLevel, contextUsage],
+	);
+
 	function handleSetModel(compositeId: string): void {
 		const slash = compositeId.indexOf("/");
 		if (slash <= 0 || slash === compositeId.length - 1) return;
@@ -614,20 +628,23 @@ export default function App(): React.JSX.Element {
 		setRightCollapsed(false);
 	}
 
-	function closeRightTab(id: string): void {
-		setRightTabs((prev) => {
-			const next = prev.filter((t) => t.id !== id);
-			if (activeRightTab === id) setActiveRightTab(next[0]?.id ?? null);
-			return next;
-		});
-	}
+	const closeRightTab = useCallback(
+		(id: string) => {
+			setRightTabs((prev) => {
+				const next = prev.filter((t) => t.id !== id);
+				if (activeRightTab === id) setActiveRightTab(next[0]?.id ?? null);
+				return next;
+			});
+		},
+		[activeRightTab],
+	);
 
-	function addRightSurface(kind: SurfaceKind): void {
+	const addRightSurface = useCallback((kind: SurfaceKind) => {
 		const id = `${kind}:${Date.now()}`;
 		setRightTabs((prev) => [...prev, { id, kind }]);
 		setActiveRightTab(id);
 		setRightCollapsed(false);
-	}
+	}, []);
 
 	// ------------------------------------------------------------------
 	// Render
@@ -873,13 +890,7 @@ export default function App(): React.JSX.Element {
 						onActivate={setActiveRightTab}
 						onClose={closeRightTab}
 						onAddSurface={addRightSurface}
-						status={{
-							engineStatus,
-							running,
-							model,
-							thinkingLevel,
-							contextPercent: contextUsage,
-						}}
+						status={agentStatus}
 					/>
 				</ResizablePanel>
 			</div>

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { memo, useState, useRef, useEffect } from "react";
 import {
 	IconX,
 	IconFileDiff,
@@ -171,7 +171,7 @@ const PLACEHOLDER_BARS: {
  * t3code RightPanelTabs pattern: right panel is a set of tabbed surfaces.
  * Diff / terminal / files / browser / agents can be open simultaneously.
  */
-export function RightPanel({
+export const RightPanel = memo(function RightPanel({
 	tabs,
 	activeTab,
 	onActivate,
@@ -297,4 +297,4 @@ export function RightPanel({
 			) : null}
 		</aside>
 	);
-}
+});

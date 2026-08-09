@@ -1,0 +1,1 @@
+{"protocolVersion":1,"attemptId":"audit-msknda94-qso0bw-msknda9g-7dba0bd1","requestHash":"3c00520530dac3c091581c7d34e984f293f33e3fb5ce39cbcf19a285381ddf8a","ok":false,"output":"","model":"volcengine-coding-plan/deepseek-v4-flash","thinkingLevel":"high","toolCalls":[],"goalRevision":{"goalId":"20260808162003-qzvfm9","revision":0},"error":"pi launch failed: spawn pi ENOENT"}
