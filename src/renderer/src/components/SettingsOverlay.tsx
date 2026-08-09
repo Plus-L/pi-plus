@@ -218,20 +218,22 @@ function SectionContent({
 								onChange={(e) => onSelectModel(e.target.value)}
 								className="appearance-none rounded-md border border-ink-700 bg-ink-900 py-1 pr-7 pl-2 font-mono text-[12px] text-ink-200 outline-none hover:border-ink-600 max-w-[260px]"
 							>
-								{Array.from(new Set(models.map((m) => m.provider))).map((provider) => (
-									<optgroup key={provider} label={provider}>
-										{models
-											.filter((m) => m.provider === provider)
-											.map((m) => (
-												<option
-													key={`${m.provider}/${m.id}`}
-													value={`${m.provider}/${m.id}`}
-												>
-													{m.id}
-												</option>
-											))}
-									</optgroup>
-								))}
+								{Array.from(new Set(models.map((m) => m.provider))).map(
+									(provider) => (
+										<optgroup key={provider} label={provider}>
+											{models
+												.filter((m) => m.provider === provider)
+												.map((m) => (
+													<option
+														key={`${m.provider}/${m.id}`}
+														value={`${m.provider}/${m.id}`}
+													>
+														{m.id}
+													</option>
+												))}
+										</optgroup>
+									),
+								)}
 							</select>
 						</div>
 					</div>

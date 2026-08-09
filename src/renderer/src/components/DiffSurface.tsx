@@ -1,15 +1,27 @@
-import { useEffect, useMemo, useState } from "react";
-import { IconCopy, IconCheck, IconFileDiff } from "@tabler/icons-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+	IconCopy,
+	IconCheck,
+	IconFileDiff,
+	IconArrowLeft,
+	IconRefresh,
+} from "@tabler/icons-react";
 import { parseDiff, type DiffRow } from "../diffParse";
+import { FileIcon } from "./fileIcons";
 
 /**
- * Diff surface: real `git diff` vs HEAD for one file, rendered hermes-style
- * (line-level, not raw pre): per-line +/- background tint, dimmed context,
- * muted hunk/file headers, and old/new line-number gutters.
+ * Diff surface — hermes-style: a two-mode view.
+ *
+ *  1. Overview (no file selected): lists all git-changed files (status badges +
+ *     file icons), fetched via `git status --porcelain`. Click one to view it.
+ *  2. File diff (one file selected): real `git diff` vs HEAD, rendered line-level
+ *     (+/- tint, dimmed context, muted hunks/headers, old/new gutters).
+ *
+ * When the tab carries an explicit `path` (opened from the transcript's
+ * ChangedFilesCard), it skips the overview and shows that file directly.
  *
  * The parser lives in `diffParse.ts` (pure, node-runnable) — test_diff.ts
- * exercises it. Parsing is memoized on the raw diff, so re-renders never
- * re-parse.
+ * exercises it. Parsing is memoized on the raw diff.
  */
 
 const ROW_CLS: Record<DiffRow["kind"], string> = {
@@ -21,9 +33,17 @@ const ROW_CLS: Record<DiffRow["kind"], string> = {
 	meta: "text-ink-600 italic",
 };
 
+const STATUS_META: Record<string, { label: string; cls: string }> = {
+	M: { label: "M", cls: "bg-accent-500/15 text-accent-300" },
+	A: { label: "A", cls: "bg-info-400/15 text-info-400" },
+	D: { label: "D", cls: "bg-err-500/15 text-err-400" },
+	R: { label: "R", cls: "bg-accent-500/15 text-accent-300" },
+	C: { label: "C", cls: "bg-accent-500/15 text-accent-300" },
+	"?": { label: "U", cls: "bg-ink-600/40 text-ink-400" },
+};
+
 function Row({ row }: { row: DiffRow }): React.JSX.Element {
-	const gutter =
-		"w-[3ch] shrink-0 text-right text-[11px] text-ink-700 select-none";
+	const gutter = "w-[3ch] shrink-0 text-right text-[11px] text-ink-700 select-none";
 	if (row.kind === "add" || row.kind === "del" || row.kind === "ctx") {
 		return (
 			<div className={`flex items-baseline ${ROW_CLS[row.kind]}`}>
@@ -46,7 +66,16 @@ function Row({ row }: { row: DiffRow }): React.JSX.Element {
 	);
 }
 
-export function DiffSurface({ path }: { path: string }): React.JSX.Element {
+/** Single-file diff view (hermes-style line-level render). */
+function FileDiff({
+	path,
+	onBack,
+	showBack,
+}: {
+	path: string;
+	onBack: () => void;
+	showBack: boolean;
+}): React.JSX.Element {
 	const [diff, setDiff] = useState<string | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [err, setErr] = useState<string | null>(null);
@@ -57,7 +86,7 @@ export function DiffSurface({ path }: { path: string }): React.JSX.Element {
 		setLoading(true);
 		setErr(null);
 		setDiff(null);
-		if (!window.pi) {
+		if (!window.pi || !path) {
 			setLoading(false);
 			return;
 		}
@@ -77,61 +106,61 @@ export function DiffSurface({ path }: { path: string }): React.JSX.Element {
 	const rows = useMemo(() => (diff ? parseDiff(diff) : []), [diff]);
 	const tooLarge = (diff?.length ?? 0) > 2 * 1024 * 1024;
 
-	if (loading) {
-		return (
-			<div className="flex h-full flex-col items-center justify-center gap-2 p-6">
-				<IconFileDiff size={24} className="animate-pulse text-ink-700" />
-				<div className="text-[12px] text-ink-500">Loading diff…</div>
-			</div>
-		);
-	}
-
-	if (err) {
-		return (
-			<div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-				<IconFileDiff size={24} className="text-ink-700" />
-				<div className="text-[12px] text-ink-500">No diff for {path}</div>
-				<div className="max-w-[280px] text-[11px] text-ink-600">{err}</div>
-			</div>
-		);
-	}
-
-	if (!diff) {
-		return (
-			<div className="flex h-full flex-col items-center justify-center gap-2 p-6">
-				<IconFileDiff size={24} className="text-ink-700" />
-				<div className="text-[12px] text-ink-500">No changes vs HEAD</div>
-				<div className="text-[11px] text-ink-600">
-					This file has no uncommitted git diff.
-				</div>
-			</div>
-		);
-	}
-
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="flex items-center gap-2 border-b border-ink-700/50 px-3 py-1.5">
-				<span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink-500">
+			{/* Header: back + path + copy */}
+			<div className="flex items-center gap-1.5 border-b border-ink-700/50 px-2 py-1.5">
+				{showBack && (
+					<button
+						onClick={onBack}
+						className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-500 transition-colors hover:bg-ink-700/40 hover:text-ink-300"
+						title="All changes"
+					>
+						<IconArrowLeft size={12} />
+					</button>
+				)}
+				<span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink-400">
 					{path}
 				</span>
-				<button
-					onClick={() => {
-						void navigator.clipboard.writeText(diff);
-						setCopied(true);
-						setTimeout(() => setCopied(false), 1200);
-					}}
-					className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-500 transition-colors hover:bg-ink-700/40 hover:text-ink-300"
-					title="Copy diff"
-				>
-					{copied ? (
-						<IconCheck size={12} className="text-accent-400" />
-					) : (
-						<IconCopy size={12} />
-					)}
-					Copy
-				</button>
+				{diff && (
+					<button
+						onClick={() => {
+							void navigator.clipboard.writeText(diff);
+							setCopied(true);
+							setTimeout(() => setCopied(false), 1200);
+						}}
+						className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-500 transition-colors hover:bg-ink-700/40 hover:text-ink-300"
+						title="Copy diff"
+					>
+						{copied ? (
+							<IconCheck size={12} className="text-accent-400" />
+						) : (
+							<IconCopy size={12} />
+						)}
+					</button>
+				)}
 			</div>
-			{tooLarge ? (
+
+			{loading ? (
+				<div className="flex h-full flex-col items-center justify-center gap-2 p-6">
+					<IconFileDiff size={24} className="animate-pulse text-ink-700" />
+					<div className="text-[12px] text-ink-500">Loading diff…</div>
+				</div>
+			) : err ? (
+				<div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+					<IconFileDiff size={24} className="text-ink-700" />
+					<div className="text-[12px] text-ink-500">No diff for {path}</div>
+					<div className="max-w-[280px] text-[11px] text-ink-600">{err}</div>
+				</div>
+			) : !diff ? (
+				<div className="flex h-full flex-col items-center justify-center gap-2 p-6">
+					<IconFileDiff size={24} className="text-ink-700" />
+					<div className="text-[12px] text-ink-500">No changes vs HEAD</div>
+					<div className="text-[11px] text-ink-600">
+						This file has no uncommitted git diff.
+					</div>
+				</div>
+			) : tooLarge ? (
 				<pre className="min-h-0 flex-1 overflow-auto p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap">
 					{diff}
 				</pre>
@@ -143,5 +172,123 @@ export function DiffSurface({ path }: { path: string }): React.JSX.Element {
 				</div>
 			)}
 		</div>
+	);
+}
+
+/** Overview: all git-changed files (clickable). */
+function ChangedFilesOverview({
+	onSelect,
+}: {
+	onSelect: (path: string) => void;
+}): React.JSX.Element {
+	const [status, setStatus] = useState<Record<string, string>>({});
+	const [loading, setLoading] = useState(true);
+
+	const refresh = useCallback(async () => {
+		if (!window.pi) {
+			setLoading(false);
+			return;
+		}
+		setLoading(true);
+		try {
+			const res = await window.pi.gitStatus();
+			setStatus(res.ok && res.status ? res.status : {});
+		} catch {
+			setStatus({});
+		}
+		setLoading(false);
+	}, []);
+
+	useEffect(() => {
+		void refresh();
+	}, [refresh]);
+
+	// Sort: tracked changes (M/A/D/R/C) first, then untracked (??), then by path.
+	const entries = useMemo(() => {
+		const tracked: Array<[string, string]> = [];
+		const untracked: Array<[string, string]> = [];
+		for (const [p, code] of Object.entries(status)) {
+			if (code === "?") untracked.push([p, code]);
+			else tracked.push([p, code]);
+		}
+		tracked.sort((a, b) => a[0].localeCompare(b[0]));
+		untracked.sort((a, b) => a[0].localeCompare(b[0]));
+		return [...tracked, ...untracked];
+	}, [status]);
+
+	return (
+		<div className="flex min-h-0 flex-1 flex-col">
+			<div className="flex items-center gap-2 border-b border-ink-700/50 px-3 py-1.5">
+				<span className="flex-1 text-[12px] font-medium text-ink-300">
+					Changes
+				</span>
+				<span className="font-mono text-[11px] text-ink-600">
+					{entries.length} file{entries.length !== 1 ? "s" : ""}
+				</span>
+				<button
+					onClick={() => void refresh()}
+					className="rounded p-1 text-ink-500 transition-colors hover:bg-ink-700/40 hover:text-ink-300"
+					title="Refresh"
+				>
+					<IconRefresh size={13} className={loading ? "animate-spin" : ""} />
+				</button>
+			</div>
+
+			<div className="min-h-0 flex-1 overflow-auto p-1">
+				{loading ? (
+					<div className="flex h-full flex-col items-center justify-center gap-2 p-6">
+						<IconFileDiff size={24} className="animate-pulse text-ink-700" />
+						<div className="text-[12px] text-ink-500">Loading…</div>
+					</div>
+				) : entries.length === 0 ? (
+					<div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+						<IconFileDiff size={24} className="text-ink-700" />
+						<div className="text-[12px] text-ink-500">No changes</div>
+						<div className="text-[11px] text-ink-600">
+							The working tree is clean — nothing differs from HEAD.
+						</div>
+					</div>
+				) : (
+					entries.map(([p, code]) => {
+						const meta = STATUS_META[code] ?? STATUS_META["?"]!;
+						return (
+							<button
+								key={p}
+								onClick={() => onSelect(p)}
+								className="group flex w-full items-center gap-1.5 rounded px-2 py-1 text-left transition-colors hover:bg-ink-700/40"
+							>
+								<FileIcon name={p.split(/[\\/]/).pop() ?? p} size={13} className="shrink-0" />
+								<span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink-300 group-hover:text-ink-100">
+									{p}
+								</span>
+								<span
+									className={`inline-flex h-[15px] min-w-[15px] shrink-0 items-center justify-center rounded px-0.5 font-mono text-[9px] font-semibold leading-none ${meta.cls}`}
+								>
+									{meta.label}
+								</span>
+							</button>
+						);
+					})
+				)}
+			</div>
+		</div>
+	);
+}
+
+export function DiffSurface({ path }: { path: string }): React.JSX.Element {
+	const [selectedPath, setSelectedPath] = useState<string | null>(null);
+	// Explicit tab path (from transcript ChangedFilesCard) takes priority over
+	// the overview selection; a no-path tab starts in overview mode.
+	const effectivePath = path || selectedPath;
+
+	if (!effectivePath) {
+		return <ChangedFilesOverview onSelect={setSelectedPath} />;
+	}
+	return (
+		<FileDiff
+			path={effectivePath}
+			onBack={() => setSelectedPath(null)}
+			showBack={!path}
+		/>
 	);
 }
