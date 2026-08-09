@@ -65,12 +65,15 @@ const PI_PLUS_GRID = [
 ];
 
 const GRID_H = 6;
-/** One meteor spawns every N ticks (~0.9s at 55ms/tick). */
-const METEOR_PERIOD = 16;
+/** One meteor spawns every N ticks (~0.44s at 55ms/tick) — dense enough
+ * that ~2 streaks are on the glyph at any moment. The per-tick scan stays
+ * bounded (a handful of meteors × trail cells × 32 lit cells), so density
+ * costs microseconds, not frames. */
+const METEOR_PERIOD = 8;
 /** Head travel in cells per tick along the fall axis. */
 const METEOR_SPEED = 0.55;
 /** Trail length in cells behind the head. */
-const METEOR_LEN = 5;
+const METEOR_LEN = 7;
 /** Pseudo-random head start columns (cycles deterministically). */
 const METEOR_STARTS = [9, 4, 10, 2, 7, 0, 5, 8, 3, 6];
 
@@ -90,7 +93,8 @@ function useFrame(len: number, ms: number, active = true): number {
 }
 
 /** Brightness 0..1 a meteor shower contributes to cell (x, y) at `tick`.
- * Meteors fall down-left; the trail extends up-right and fades linearly.
+ * Meteors fall down-left; the trail extends up-right with a sqrt falloff
+ * (brighter mid-tail than linear, so streaks read clearly at small size).
  * Only the last few meteors can overlap the grid, so the scan is bounded. */
 function meteorIntensity(x: number, y: number, tick: number): number {
 	let best = 0;
@@ -106,7 +110,7 @@ function meteorIntensity(x: number, y: number, tick: number): number {
 		const hy = -1 + prog;
 		for (let k = 0; k <= METEOR_LEN; k++) {
 			if (Math.round(hx + k * 0.5) === x && Math.round(hy - k) === y) {
-				best = Math.max(best, 1 - k / (METEOR_LEN + 0.5));
+				best = Math.max(best, Math.sqrt(1 - k / (METEOR_LEN + 1)));
 				break;
 			}
 		}
@@ -148,10 +152,8 @@ function PixelPiMeteors(): React.JSX.Element {
 							);
 						}
 						const glow = reduce ? 0 : meteorIntensity(x, y, tick);
-						const pct = Math.min(
-							100,
-							(reduce ? 45 : 30) + glow * 70,
-						);
+						// Base fill stays low (26%) so streaks pop by contrast.
+						const pct = Math.min(100, (reduce ? 45 : 26) + glow * 74);
 						return (
 							<span
 								key={x}
@@ -161,7 +163,7 @@ function PixelPiMeteors(): React.JSX.Element {
 									height: px,
 									background: `color-mix(in srgb, var(--accent-300) ${pct}%, transparent)`,
 									boxShadow:
-										glow > 0.82
+										glow > 0.75
 											? "0 0 4px var(--accent-400)"
 											: undefined,
 								}}
