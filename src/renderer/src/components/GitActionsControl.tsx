@@ -200,7 +200,13 @@ export function GitActionsControl(): React.JSX.Element {
 							icon={<GitPullRequest size={13} />}
 							label="Open PR"
 							disabledReason={prReason}
-							onClick={() => void window.pi?.gitOpenPr()}
+							onClick={() => {
+								void (async () => {
+									const res = await window.pi?.gitOpenPr();
+									if (res && !res.ok)
+										setError(res.error ?? "PR creation failed");
+								})();
+							}}
 						/>
 						<div className="mx-3 my-1 h-px bg-ink-700" />
 						<p className="px-3 pb-1 font-mono text-[10px] text-ink-600">
