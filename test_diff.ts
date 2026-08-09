@@ -82,19 +82,28 @@ function run(): void {
 	// inlineDiff: common prefix/suffix kept plain, changed middle emphasized.
 	const id = inlineDiff("const old = 1;", "const fresh = 1;");
 	assert.equal(
-		id.oldSegs.filter((s) => s.e).map((s) => s.t).join(""),
+		id.oldSegs
+			.filter((s) => s.e)
+			.map((s) => s.t)
+			.join(""),
 		"old",
 		"del emphasizes changed word",
 	);
 	assert.equal(
-		id.newSegs.filter((s) => s.e).map((s) => s.t).join(""),
+		id.newSegs
+			.filter((s) => s.e)
+			.map((s) => s.t)
+			.join(""),
 		"fresh",
 		"add emphasizes changed word",
 	);
 
 	// Identical strings → no emphasis.
 	const same = inlineDiff("a b c", "a b c");
-	assert.ok(same.newSegs.every((s) => !s.e), "identical → no emphasis");
+	assert.ok(
+		same.newSegs.every((s) => !s.e),
+		"identical → no emphasis",
+	);
 
 	// Full replacement (no common tokens).
 	const full = inlineDiff("x", "y");

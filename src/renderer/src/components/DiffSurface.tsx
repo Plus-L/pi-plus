@@ -61,10 +61,17 @@ const STATUS_META: Record<string, { label: string; cls: string }> = {
 	"?": { label: "U", cls: "bg-ink-600/40 text-ink-400" },
 };
 
-const gutter = "w-[3.5ch] shrink-0 text-right font-mono text-[10.5px] text-ink-700 select-none";
+const gutter =
+	"w-[3.5ch] shrink-0 text-right font-mono text-[10.5px] text-ink-700 select-none";
 
 /** Render word-level segments; emphasized words get an inner highlight span. */
-function Segments({ segs, kind }: { segs: Seg[] | undefined; kind: "add" | "del" }): React.JSX.Element | null {
+function Segments({
+	segs,
+	kind,
+}: {
+	segs: Seg[] | undefined;
+	kind: "add" | "del";
+}): React.JSX.Element | null {
 	if (!segs || segs.length === 0) return null;
 	return (
 		<>
@@ -81,11 +88,13 @@ function Segments({ segs, kind }: { segs: Seg[] | undefined; kind: "add" | "del"
 	);
 }
 
-function Row({ row }: { row: DiffRow }): React.JSX.Element {
+function Row({ row, wrap }: { row: DiffRow; wrap: boolean }): React.JSX.Element {
+	const ws = wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre";
+	const rowW = wrap ? "" : "w-max min-w-full";
 	if (row.kind === "add" || row.kind === "del" || row.kind === "ctx") {
 		const k = row.kind;
 		return (
-			<div className={`flex items-stretch ${ROW_BG[k]}`}>
+			<div className={`flex items-stretch ${ROW_BG[k]} ${rowW}`}>
 				{/* Sign column */}
 				<span
 					className={`flex w-[1.5ch] shrink-0 items-center justify-center font-mono text-[11px] ${SIGN_CLS[k]} select-none`}
@@ -101,11 +110,17 @@ function Row({ row }: { row: DiffRow }): React.JSX.Element {
 				</span>
 				{/* Content */}
 				<span
-					className={`min-w-0 flex-1 whitespace-pre-wrap break-words pl-2 ${ROW_TEXT[k]}`}
+					className={`min-w-0 flex-1 pl-2 ${ws} ${ROW_TEXT[k]}`}
 				>
-					{k === "add" || k === "del"
-						? (row.segs ? <Segments segs={row.segs} kind={k} /> : row.text)
-						: row.text}
+					{k === "add" || k === "del" ? (
+						row.segs ? (
+							<Segments segs={row.segs} kind={k} />
+						) : (
+							row.text
+						)
+					) : (
+						row.text
+					)}
 				</span>
 			</div>
 		);
@@ -116,8 +131,8 @@ function Row({ row }: { row: DiffRow }): React.JSX.Element {
 			? "bg-ink-900/60 text-ink-500 border-y border-ink-800/50"
 			: "text-ink-600";
 	return (
-		<div className={`flex items-baseline px-2 py-0.5 ${cls}`}>
-			<span className="min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-[11px]">
+		<div className={`flex items-baseline px-2 py-0.5 ${cls} ${rowW}`}>
+			<span className={`min-w-0 flex-1 ${ws} font-mono text-[11px]`}>
 				{row.text || " "}
 			</span>
 		</div>
@@ -129,10 +144,12 @@ function FileDiff({
 	path,
 	onBack,
 	showBack,
+	wrap,
 }: {
 	path: string;
 	onBack: () => void;
 	showBack: boolean;
+	wrap: boolean;
 }): React.JSX.Element {
 	const [diff, setDiff] = useState<string | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -225,7 +242,7 @@ function FileDiff({
 			) : (
 				<div className="min-h-0 flex-1 overflow-auto py-1 font-mono text-[12px] leading-relaxed">
 					{rows.map((row, i) => (
-						<Row key={i} row={row} />
+						<Row key={i} row={row} wrap={wrap} />
 					))}
 				</div>
 			)}
@@ -337,7 +354,13 @@ function ChangedFilesOverview({
 	);
 }
 
-export function DiffSurface({ path }: { path: string }): React.JSX.Element {
+export function DiffSurface({
+	path,
+	wrap,
+}: {
+	path: string;
+	wrap: boolean;
+}): React.JSX.Element {
 	const [selectedPath, setSelectedPath] = useState<string | null>(null);
 	// Explicit tab path (from transcript ChangedFilesCard) takes priority over
 	// the overview selection; a no-path tab starts in overview mode.
@@ -351,6 +374,7 @@ export function DiffSurface({ path }: { path: string }): React.JSX.Element {
 			path={effectivePath}
 			onBack={() => setSelectedPath(null)}
 			showBack={!path}
+			wrap={wrap}
 		/>
 	);
 }

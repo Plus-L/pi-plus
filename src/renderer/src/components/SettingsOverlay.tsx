@@ -26,6 +26,8 @@ interface Props {
 	models: ModelInfo[];
 	currentModel: string;
 	onSelectModel: (compositeId: string) => void;
+	diffWrap: boolean;
+	onDiffWrapChange: (wrap: boolean) => void;
 }
 
 type SectionId =
@@ -126,6 +128,8 @@ function SectionContent({
 	models,
 	currentModel,
 	onSelectModel,
+	diffWrap,
+	onDiffWrapChange,
 }: {
 	id: SectionId;
 	cwd: string;
@@ -136,6 +140,8 @@ function SectionContent({
 	models: ModelInfo[];
 	currentModel: string;
 	onSelectModel: (compositeId: string) => void;
+	diffWrap: boolean;
+	onDiffWrapChange: (wrap: boolean) => void;
 }): React.JSX.Element {
 	switch (id) {
 		case "appearance":
@@ -360,6 +366,20 @@ function SectionContent({
 							className="h-4 w-4 accent-accent-500"
 						/>
 					</div>
+					<div className={row}>
+						<div>
+							<div className={label}>Wrap long lines</div>
+							<div className={desc}>
+								Soft-wrap long diff lines instead of horizontal scroll
+							</div>
+						</div>
+						<input
+							type="checkbox"
+							checked={diffWrap}
+							onChange={(e) => onDiffWrapChange(e.target.checked)}
+							className="h-4 w-4 accent-accent-500"
+						/>
+					</div>
 				</div>
 			);
 		case "connections":
@@ -428,6 +448,8 @@ export function SettingsOverlay({
 	models,
 	currentModel,
 	onSelectModel,
+	diffWrap,
+	onDiffWrapChange,
 }: Props): React.JSX.Element {
 	const [active, setActive] = useState<SectionId>("general");
 	const [query, setQuery] = useState("");
@@ -536,6 +558,8 @@ export function SettingsOverlay({
 						models={models}
 						currentModel={currentModel}
 						onSelectModel={onSelectModel}
+						diffWrap={diffWrap}
+						onDiffWrapChange={onDiffWrapChange}
 					/>
 				</div>
 			</div>

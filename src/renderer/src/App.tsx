@@ -101,6 +101,9 @@ export default function App(): React.JSX.Element {
 	const [theme, setTheme] = useState<ThemeId>(loadTheme);
 	const [workingStyle, setWorkingStyle] =
 		useState<WorkingStyleId>(loadWorkingStyle);
+	const [diffWrap, setDiffWrap] = useState(
+		() => localStorage.getItem("pi-plus:diff-wrap") === "true",
+	);
 	const [cwd, setCwd] = useState(loadCwd);
 	const [recentDirs, setRecentDirs] = useState<string[]>(loadRecent);
 	const [engineStatus, setEngineStatus] = useState<EngineStatus>("idle");
@@ -335,6 +338,11 @@ export default function App(): React.JSX.Element {
 	useEffect(() => {
 		saveWorkingStyle(workingStyle);
 	}, [workingStyle]);
+
+	// Persist diff wrap preference.
+	useEffect(() => {
+		localStorage.setItem("pi-plus:diff-wrap", String(diffWrap));
+	}, [diffWrap]);
 
 	// App-level keyboard shortcuts (mirror pi TUI app commands). Registered
 	// once; reads latest values via refs so handlers stay fresh. Ignored while
@@ -905,6 +913,7 @@ export default function App(): React.JSX.Element {
 						onClose={closeRightTab}
 						onAddSurface={addRightSurface}
 						status={agentStatus}
+						diffWrap={diffWrap}
 					/>
 				</ResizablePanel>
 			</div>
@@ -948,6 +957,8 @@ export default function App(): React.JSX.Element {
 					models={models}
 					currentModel={model}
 					onSelectModel={handleSetModel}
+					diffWrap={diffWrap}
+					onDiffWrapChange={setDiffWrap}
 				/>
 			)}
 		</div>

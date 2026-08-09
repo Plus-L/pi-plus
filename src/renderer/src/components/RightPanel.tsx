@@ -30,6 +30,7 @@ interface Props {
 	onClose: (id: string) => void;
 	onAddSurface: (kind: SurfaceKind) => void;
 	status: AgentStatus;
+	diffWrap: boolean;
 }
 
 const TAB_ICON: Record<SurfaceKind, React.JSX.Element> = {
@@ -98,6 +99,7 @@ export const RightPanel = memo(function RightPanel({
 	onClose,
 	onAddSurface,
 	status,
+	diffWrap,
 }: Props): React.JSX.Element {
 	const active = tabs.find((t) => t.id === activeTab) ?? tabs[0];
 	const [addOpen, setAddOpen] = useState(false);
@@ -205,7 +207,7 @@ export const RightPanel = memo(function RightPanel({
 					))}
 				</div>
 			) : active?.kind === "diff" ? (
-				<DiffSurface path={active.path ?? ""} />
+				<DiffSurface path={active.path ?? ""} wrap={diffWrap} />
 			) : active?.kind === "terminal" ? (
 				<TerminalSurface />
 			) : active?.kind === "files" ? (
