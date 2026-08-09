@@ -11,7 +11,7 @@ export const WORKING_STYLES: {
 	{
 		id: "pixel",
 		label: "Pixel π+",
-		desc: "Pixel π+ with meteor showers streaking across the glyph",
+		desc: "Pixel π+ with a multicolour meteor shower streaking across it",
 	},
 	{
 		id: "dots",
@@ -76,6 +76,11 @@ const METEOR_SPEED = 0.55;
 const METEOR_LEN = 7;
 /** Pseudo-random head start columns (cycles deterministically). */
 const METEOR_STARTS = [9, 4, 10, 2, 7, 0, 5, 8, 3, 6];
+/** Per-meteor hues (emerald / sky / violet / amber / magenta…). Cycled by
+ * meteor index on a different period than the start columns, so colour ×
+ * position combos keep rotating. The dim base fill stays on the theme
+ * accent — the streaks are the only multi-hue moment, like a real shower. */
+const METEOR_HUES = [160, 205, 265, 42, 330, 185, 290, 18];
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const PHRASES = ["Thinking", "Working", "Reasoning", "Researching", "Writing"];
@@ -92,12 +97,13 @@ function useFrame(len: number, ms: number, active = true): number {
 	return i;
 }
 
-/** Brightness 0..1 a meteor shower contributes to cell (x, y) at `tick`.
- * Meteors fall down-left; the trail extends up-right with a sqrt falloff
- * (brighter mid-tail than linear, so streaks read clearly at small size).
- * Only the last few meteors can overlap the grid, so the scan is bounded. */
-function meteorIntensity(x: number, y: number, tick: number): number {
-	let best = 0;
+/** The brightest meteor contribution to cell (x, y) at `tick`: its glow
+ * (0..1, sqrt falloff so the mid-tail stays readable at tiny size) and the
+ * hue of the meteor producing it. Meteors fall down-left; trails extend
+ * up-right. Only the last few meteors can overlap the grid — bounded scan. */
+function meteorAt(x: number, y: number, tick: number): { glow: number; hue: number } {
+	let glow = 0;
+	let hue = 0;
 	// The latest meteor still able to touch the grid started at most
 	// (GRID_H + trail) / speed ticks ago — skip everything older.
 	const oldest =
@@ -110,12 +116,16 @@ function meteorIntensity(x: number, y: number, tick: number): number {
 		const hy = -1 + prog;
 		for (let k = 0; k <= METEOR_LEN; k++) {
 			if (Math.round(hx + k * 0.5) === x && Math.round(hy - k) === y) {
-				best = Math.max(best, Math.sqrt(1 - k / (METEOR_LEN + 1)));
+				const g = Math.sqrt(1 - k / (METEOR_LEN + 1));
+				if (g > glow) {
+					glow = g;
+					hue = METEOR_HUES[m % METEOR_HUES.length];
+				}
 				break;
 			}
 		}
 	}
-	return best;
+	return { glow, hue };
 }
 
 /** Pixel π+ with meteor showers: the glyph stays dimly lit in the accent
@@ -151,9 +161,16 @@ function PixelPiMeteors(): React.JSX.Element {
 								/>
 							);
 						}
-						const glow = reduce ? 0 : meteorIntensity(x, y, tick);
-						// Base fill stays low (26%) so streaks pop by contrast.
-						const pct = Math.min(100, (reduce ? 45 : 26) + glow * 74);
+						const { glow, hue } = reduce
+							? { glow: 0, hue: 0 }
+							: meteorAt(x, y, tick);
+						// Base fill: theme accent, dim (26%). A passing meteor
+						// repaints the cell in its own hue — bright head, tail
+						// fading along the same hue (alpha tracks the glow).
+						const background =
+							glow > 0
+								? `hsl(${hue} 92% ${52 + glow * 20}% / ${0.25 + glow * 0.75})`
+								: `color-mix(in srgb, var(--accent-300) ${reduce ? 45 : 26}%, transparent)`;
 						return (
 							<span
 								key={x}
@@ -161,10 +178,10 @@ function PixelPiMeteors(): React.JSX.Element {
 								style={{
 									width: px,
 									height: px,
-									background: `color-mix(in srgb, var(--accent-300) ${pct}%, transparent)`,
+									background,
 									boxShadow:
 										glow > 0.75
-											? "0 0 4px var(--accent-400)"
+											? `0 0 4px hsl(${hue} 92% 68%)`
 											: undefined,
 								}}
 							/>
