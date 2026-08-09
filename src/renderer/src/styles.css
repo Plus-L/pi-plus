@@ -333,36 +333,10 @@ body {
 	font-weight: 600;
 }
 
-/* Working indicator — pixel π+ rainbow wave. `--wave` advances 0→360
-   linearly, so the per-pixel hsl hue (var(--wave) + column*step) sweeps
-   left→right and wraps seamlessly, like keyboard wave lighting. The global
-   reduced-motion media query above freezes all of these. */
-@keyframes pi-wave {
-	from {
-		--wave: 0;
-	}
-	to {
-		--wave: 360;
-	}
-}
-.pi-pixel {
-	--wave: 0;
-	animation: pi-wave 3s linear infinite;
-}
-
-@keyframes pi-plus-blink {
-	0%,
-	100% {
-		opacity: 1;
-	}
-	50% {
-		opacity: 0.15;
-	}
-}
-.pi-plus-blink {
-	animation: pi-plus-blink 1.1s ease-in-out infinite;
-}
-
+/* Working indicator: the Pixel π+ style animates per-cell in JS
+   (meteor shower, see WorkingIndicator.tsx); shared keyframes below serve
+   the dots / ready-halo styles. The global reduced-motion media query
+   above freezes all of these. */
 @keyframes pi-dot {
 	0%,
 	100% {

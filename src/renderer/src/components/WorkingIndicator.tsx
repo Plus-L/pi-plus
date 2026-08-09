@@ -11,7 +11,7 @@ export const WORKING_STYLES: {
 	{
 		id: "pixel",
 		label: "Pixel π+",
-		desc: "Pixel π with a blinking + and left-to-right rainbow wave",
+		desc: "Pixel π+ with meteor showers streaking across the glyph",
 	},
 	{
 		id: "dots",
@@ -52,9 +52,27 @@ export function saveWorkingStyle(id: WorkingStyleId): void {
 	}
 }
 
-/** Pixel-art glyphs: '█' = lit pixel, ' ' = empty. */
-const PI_GRID = ["██████", "██  ██", "██  ██", "██  ██", "██  ██"];
-const PLUS_GRID = [" █ ", "███", " █ "];
+/** Pixel-art π+ on an 11×6 canvas. The π has a top bar with legs that
+ * splay outward toward the baseline and a kicked-out left foot, so it reads
+ * as π rather than 冂; the + sits as a top-right superscript. */
+const PI_PLUS_GRID = [
+	".#####..#..",
+	".##.##.###.",
+	".##.##..#..",
+	".##.##.....",
+	".##..##....",
+	"##...##....",
+];
+
+const GRID_H = 6;
+/** One meteor spawns every N ticks (~0.9s at 55ms/tick). */
+const METEOR_PERIOD = 16;
+/** Head travel in cells per tick along the fall axis. */
+const METEOR_SPEED = 0.55;
+/** Trail length in cells behind the head. */
+const METEOR_LEN = 5;
+/** Pseudo-random head start columns (cycles deterministically). */
+const METEOR_STARTS = [9, 4, 10, 2, 7, 0, 5, 8, 3, 6];
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const PHRASES = ["Thinking", "Working", "Reasoning", "Researching", "Writing"];
@@ -71,44 +89,87 @@ function useFrame(len: number, ms: number, active = true): number {
 	return i;
 }
 
-/** A pixel grid filled with a left-to-right rainbow wave. Hue depends on the
- * column x (rainbow across the glyph) plus an animated `--wave` phase that
- * advances over time, so the rainbow slides left→right like keyboard wave
- * lighting. `hsl()` wraps hue >360, giving a seamless looping sweep. */
-function PixelGlyph({ grid }: { grid: string[] }): React.JSX.Element {
-	const px = 2; // ~body-text size for the whole glyph
-	return (
-		<div className="flex flex-col" style={{ gap: 1 }}>
-			{grid.map((row, y) => (
-				<div key={y} className="flex" style={{ gap: 1 }}>
-					{row.split("").map((c, x) => (
-						<span
-							key={x}
-							className="inline-block"
-							style={{
-								width: px,
-								height: px,
-								background:
-									c === "█"
-										? `hsl(calc(var(--wave) + ${x * 50} + ${y * 12}) 90% 58%)`
-										: "transparent",
-							}}
-						/>
-					))}
-				</div>
-			))}
-		</div>
-	);
+/** Brightness 0..1 a meteor shower contributes to cell (x, y) at `tick`.
+ * Meteors fall down-left; the trail extends up-right and fades linearly.
+ * Only the last few meteors can overlap the grid, so the scan is bounded. */
+function meteorIntensity(x: number, y: number, tick: number): number {
+	let best = 0;
+	// The latest meteor still able to touch the grid started at most
+	// (GRID_H + trail) / speed ticks ago — skip everything older.
+	const oldest =
+		Math.floor(
+			(tick - (GRID_H + METEOR_LEN * 1.5) / METEOR_SPEED) / METEOR_PERIOD,
+		) - 1;
+	for (let m = Math.max(0, oldest); m * METEOR_PERIOD <= tick; m++) {
+		const prog = (tick - m * METEOR_PERIOD) * METEOR_SPEED;
+		const hx = METEOR_STARTS[m % METEOR_STARTS.length] - prog * 0.5;
+		const hy = -1 + prog;
+		for (let k = 0; k <= METEOR_LEN; k++) {
+			if (Math.round(hx + k * 0.5) === x && Math.round(hy - k) === y) {
+				best = Math.max(best, 1 - k / (METEOR_LEN + 0.5));
+				break;
+			}
+		}
+	}
+	return best;
 }
 
-/** Pixel π with a blinking + beside it, static (no drift). */
-function PixelPi(): React.JSX.Element {
+/** Pixel π+ with meteor showers: the glyph stays dimly lit in the accent
+ * color while bright meteor heads with fading trails sweep down-left across
+ * it. Static (dimmer, even fill) under reduced motion. Re-renders only this
+ * ~30-cell subtree per tick — the app shell never sees the animation. */
+function PixelPiMeteors(): React.JSX.Element {
+	const reduce = useReducedMotion();
+	const [tick, setTick] = useState(0);
+	useEffect(() => {
+		if (reduce) return;
+		const t = setInterval(() => setTick((v) => v + 1), 55);
+		return () => clearInterval(t);
+	}, [reduce]);
+
+	const px = 2;
 	return (
-		<div className="pi-pixel flex items-end gap-1">
-			<PixelGlyph grid={PI_GRID} />
-			<div className="pi-plus-blink">
-				<PixelGlyph grid={PLUS_GRID} />
-			</div>
+		<div
+			className="flex flex-col"
+			style={{ gap: 1 }}
+			title="π+ working"
+			aria-label="working"
+		>
+			{PI_PLUS_GRID.map((row, y) => (
+				<div key={y} className="flex" style={{ gap: 1 }}>
+					{row.split("").map((c, x) => {
+						if (c !== "#") {
+							return (
+								<span
+									key={x}
+									className="inline-block"
+									style={{ width: px, height: px }}
+								/>
+							);
+						}
+						const glow = reduce ? 0 : meteorIntensity(x, y, tick);
+						const pct = Math.min(
+							100,
+							(reduce ? 45 : 30) + glow * 70,
+						);
+						return (
+							<span
+								key={x}
+								className="inline-block rounded-[0.5px]"
+								style={{
+									width: px,
+									height: px,
+									background: `color-mix(in srgb, var(--accent-300) ${pct}%, transparent)`,
+									boxShadow:
+										glow > 0.82
+											? "0 0 4px var(--accent-400)"
+											: undefined,
+								}}
+							/>
+						);
+					})}
+				</div>
+			))}
 		</div>
 	);
 }
@@ -172,6 +233,6 @@ export function WorkingIndicator({
 		case "phrases":
 			return <Phrases />;
 		default:
-			return <PixelPi />;
+			return <PixelPiMeteors />;
 	}
 }
