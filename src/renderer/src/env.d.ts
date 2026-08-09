@@ -92,6 +92,42 @@ export interface PiDockApi {
 	gitStatus: () => Promise<
 		{ ok: true; status: Record<string, string> } | { ok: false; error: string }
 	>;
+	gitInfo: () => Promise<
+		| {
+				ok: true;
+				isRepo: true;
+				branch: string | null;
+				upstream: string | null;
+				ahead: number;
+				changes: number;
+				hasRemote: boolean;
+		  }
+		| {
+				ok: false;
+				isRepo: false;
+				branch: null;
+				upstream: null;
+				ahead: 0;
+				changes: 0;
+				hasRemote: false;
+				error: string;
+		  }
+	>;
+	gitRun: (
+		action: "commit" | "push" | "pull" | "checkout-branch",
+		payload?: { message?: string; name?: string },
+	) => Promise<{ ok: true } | { ok: false; error: string }>;
+	gitCommitMessage: () => Promise<
+		{ ok: true; message: string } | { ok: false; error: string }
+	>;
+	gitOpenPr: () => Promise<
+		{ ok: true; url: string | null } | { ok: false; error: string }
+	>;
+	probeCommand: (cmd: "code" | "cursor" | "gh") => Promise<{ ok: boolean }>;
+	openEditor: (
+		editor: "code" | "cursor",
+		cwd: string,
+	) => Promise<{ ok: boolean; error?: string }>;
 	browserCapture: (
 		wcId: number,
 	) => Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }>;
