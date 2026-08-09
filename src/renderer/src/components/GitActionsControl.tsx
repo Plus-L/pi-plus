@@ -136,7 +136,7 @@ export function GitActionsControl(): React.JSX.Element {
 	const notRepo = info?.isRepo === false;
 
 	return (
-		<div ref={menuRef} className="relative">
+		<div ref={menuRef} className="relative mr-1">
 			<button
 				onClick={() => setMenuOpen((v) => !v)}
 				disabled={notRepo}
@@ -292,9 +292,7 @@ export function GitActionsControl(): React.JSX.Element {
 								placeholder="Commit message (Ctrl+Enter to commit)"
 								className="h-20 resize-none rounded-md border border-ink-700 bg-ink-950 px-3 py-2 font-mono text-[12px] text-ink-200 outline-none placeholder:text-ink-600 focus:border-accent-500"
 							/>
-							{error && (
-								<p className="text-[11px] text-err-400">{error}</p>
-							)}
+							{error && <p className="text-[11px] text-err-400">{error}</p>}
 						</div>
 					</Dialog>
 				)}

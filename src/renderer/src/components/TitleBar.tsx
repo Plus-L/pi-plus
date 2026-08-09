@@ -76,21 +76,21 @@ export function TitleBar({
 
 				<button
 					onClick={() => window.pi?.minimizeWindow()}
-					className="flex w-11 items-center justify-center text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
+					className="flex w-11 items-center justify-center self-stretch text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
 					title="Minimize"
 				>
 					<Minus size={14} />
 				</button>
 				<button
 					onClick={() => window.pi?.toggleMaximizeWindow()}
-					className="flex w-11 items-center justify-center text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
+					className="flex w-11 items-center justify-center self-stretch text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
 					title="Maximize"
 				>
 					<Square size={12} />
 				</button>
 				<button
 					onClick={() => window.pi?.closeWindow()}
-					className="flex w-11 items-center justify-center text-ink-500 transition-colors hover:bg-err-500 hover:text-ink-100"
+					className="flex w-11 items-center justify-center self-stretch text-ink-500 transition-colors hover:bg-err-500 hover:text-ink-100"
 					title="Close"
 				>
 					<X size={14} />
