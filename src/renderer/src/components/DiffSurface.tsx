@@ -6,7 +6,7 @@ import {
 	IconArrowLeft,
 	IconRefresh,
 } from "@tabler/icons-react";
-import { parseDiff, type DiffRow } from "../diffParse";
+import { parseDiff, type DiffRow, type Seg } from "../diffParse";
 import { FileIcon } from "./fileIcons";
 
 /**
@@ -24,13 +24,32 @@ import { FileIcon } from "./fileIcons";
  * exercises it. Parsing is memoized on the raw diff.
  */
 
-const ROW_CLS: Record<DiffRow["kind"], string> = {
-	add: "bg-accent-500/15 text-accent-200",
-	del: "bg-err-500/15 text-err-300",
+// Sign column + per-kind styling. Bg opacity kept low so the row reads as a
+// tint, not a fill; emphasized word segments get a stronger inner highlight.
+const SIGN: Record<string, string> = {
+	add: "+",
+	del: "−",
+	ctx: "",
+};
+const SIGN_CLS: Record<string, string> = {
+	add: "text-accent-500/60",
+	del: "text-err-500/60",
+	ctx: "text-ink-800",
+};
+const ROW_BG: Record<string, string> = {
+	add: "bg-accent-500/[0.07]",
+	del: "bg-err-500/[0.07]",
+	ctx: "",
+};
+const ROW_TEXT: Record<string, string> = {
+	add: "text-accent-300/70",
+	del: "text-err-300/60",
 	ctx: "text-ink-400",
-	hunk: "bg-ink-900/70 text-ink-500",
-	file: "text-ink-600",
-	meta: "text-ink-600 italic",
+};
+// Emphasized (changed-word) inner highlight — brighter bg + full-opacity text.
+const EMPH_CLS: Record<string, string> = {
+	add: "bg-accent-500/20 text-accent-300",
+	del: "bg-err-500/20 text-err-300",
 };
 
 const STATUS_META: Record<string, { label: string; cls: string }> = {
@@ -42,24 +61,63 @@ const STATUS_META: Record<string, { label: string; cls: string }> = {
 	"?": { label: "U", cls: "bg-ink-600/40 text-ink-400" },
 };
 
+const gutter = "w-[3.5ch] shrink-0 text-right font-mono text-[10.5px] text-ink-700 select-none";
+
+/** Render word-level segments; emphasized words get an inner highlight span. */
+function Segments({ segs, kind }: { segs: Seg[] | undefined; kind: "add" | "del" }): React.JSX.Element | null {
+	if (!segs || segs.length === 0) return null;
+	return (
+		<>
+			{segs.map((s, i) =>
+				s.e ? (
+					<mark key={i} className={EMPH_CLS[kind]}>
+						{s.t}
+					</mark>
+				) : (
+					<span key={i}>{s.t}</span>
+				),
+			)}
+		</>
+	);
+}
+
 function Row({ row }: { row: DiffRow }): React.JSX.Element {
-	const gutter = "w-[3ch] shrink-0 text-right text-[11px] text-ink-700 select-none";
 	if (row.kind === "add" || row.kind === "del" || row.kind === "ctx") {
+		const k = row.kind;
 		return (
-			<div className={`flex items-baseline ${ROW_CLS[row.kind]}`}>
-				<span className={gutter}>{row.oldNo ?? ""}</span>
-				<span className={gutter}>{row.newNo ?? ""}</span>
-				<span className="min-w-0 flex-1 whitespace-pre-wrap break-words">
-					{row.text}
+			<div className={`flex items-stretch ${ROW_BG[k]}`}>
+				{/* Sign column */}
+				<span
+					className={`flex w-[1.5ch] shrink-0 items-center justify-center font-mono text-[11px] ${SIGN_CLS[k]} select-none`}
+				>
+					{SIGN[k]}
+				</span>
+				{/* Line-number gutter */}
+				<span className={`${gutter} border-r border-ink-800/50 pr-1`}>
+					{row.oldNo ?? ""}
+				</span>
+				<span className={`${gutter} border-r border-ink-800/50 pr-1`}>
+					{row.newNo ?? ""}
+				</span>
+				{/* Content */}
+				<span
+					className={`min-w-0 flex-1 whitespace-pre-wrap break-words pl-2 ${ROW_TEXT[k]}`}
+				>
+					{k === "add" || k === "del"
+						? (row.segs ? <Segments segs={row.segs} kind={k} /> : row.text)
+						: row.text}
 				</span>
 			</div>
 		);
 	}
+	// Hunk / file / meta rows — full width, no gutter
+	const cls =
+		row.kind === "hunk"
+			? "bg-ink-900/60 text-ink-500 border-y border-ink-800/50"
+			: "text-ink-600";
 	return (
-		<div className={`flex items-baseline ${ROW_CLS[row.kind]}`}>
-			<span className={gutter} />
-			<span className={gutter} />
-			<span className="min-w-0 flex-1 whitespace-pre-wrap break-words">
+		<div className={`flex items-baseline px-2 py-0.5 ${cls}`}>
+			<span className="min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-[11px]">
 				{row.text || " "}
 			</span>
 		</div>
@@ -257,7 +315,11 @@ function ChangedFilesOverview({
 								onClick={() => onSelect(p)}
 								className="group flex w-full items-center gap-1.5 rounded px-2 py-1 text-left transition-colors hover:bg-ink-700/40"
 							>
-								<FileIcon name={p.split(/[\\/]/).pop() ?? p} size={13} className="shrink-0" />
+								<FileIcon
+									name={p.split(/[\\/]/).pop() ?? p}
+									size={13}
+									className="shrink-0"
+								/>
 								<span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink-300 group-hover:text-ink-100">
 									{p}
 								</span>
