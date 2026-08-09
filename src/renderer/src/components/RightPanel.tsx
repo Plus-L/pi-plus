@@ -14,6 +14,7 @@ import { FilesSurface } from "./FilesSurface";
 import { BrowserSurface } from "./BrowserSurface";
 import { DiffSurface } from "./DiffSurface";
 import { AgentsSurface, type AgentStatus } from "./AgentsSurface";
+import { t } from "../i18n";
 
 export type SurfaceKind = "diff" | "terminal" | "files" | "browser" | "agents";
 
@@ -42,11 +43,11 @@ const TAB_ICON: Record<SurfaceKind, React.JSX.Element> = {
 };
 
 /** Tab label; diff tabs show the basename, truncated to 10 chars + ellipsis. */
-function tabTitle(t: RightTab): string {
+function tabTitle(tab: RightTab): string {
 	const raw =
-		t.kind === "diff"
-			? ((t.path ?? "diff").split(/[\\/]/).pop() ?? "diff")
-			: t.kind;
+		tab.kind === "diff"
+			? ((tab.path ?? "diff").split(/[\\/]/).pop() ?? "diff")
+			: t(tab.kind);
 	return raw.length > 10 ? `${raw.slice(0, 10)}…` : raw;
 }
 
@@ -155,12 +156,12 @@ export const RightPanel = memo(function RightPanel({
 						onClick={() => setAddOpen((v) => !v)}
 						className="flex items-center gap-1 px-3 py-2 text-[11px] text-ink-500 hover:text-ink-300"
 					>
-						<IconPlus size={12} /> Add
+						<IconPlus size={12} /> {t("add")}
 					</button>
 					{addOpen && (
 						<div className="absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-lg border border-ink-700 bg-ink-850 py-1 shadow-[0_8px_32px_rgba(0,0,0,0.25)]">
 							<div className="px-3 pt-1 pb-1 text-[10px] font-medium tracking-widest text-ink-600 uppercase">
-								Surfaces
+								{t("surfaces")}
 							</div>
 							{PLACEHOLDER_BARS.map((b) => (
 								<button
@@ -172,7 +173,7 @@ export const RightPanel = memo(function RightPanel({
 									className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] text-ink-300 transition-colors hover:bg-ink-700 hover:text-ink-100"
 								>
 									<span className="shrink-0 text-ink-500">{b.icon}</span>
-									{b.title}
+									{t(b.kind)}
 								</button>
 							))}
 						</div>
@@ -184,7 +185,7 @@ export const RightPanel = memo(function RightPanel({
 			{tabs.length === 0 ? (
 				<div className="flex flex-1 flex-col gap-2 overflow-y-auto p-3">
 					<div className="px-1 text-[10px] font-medium tracking-widest text-ink-600 uppercase">
-						Surfaces
+						{t("surfaces")}
 					</div>
 					{PLACEHOLDER_BARS.map((b) => (
 						<button
@@ -195,9 +196,11 @@ export const RightPanel = memo(function RightPanel({
 							<span className="shrink-0 text-ink-500">{b.icon}</span>
 							<span className="flex-1">
 								<span className="block text-[12px] font-medium text-ink-200">
-									{b.title}
+									{t(b.kind)}
 								</span>
-								<span className="block text-[11px] text-ink-600">{b.desc}</span>
+								<span className="block text-[11px] text-ink-600">
+									{t(b.kind + "_desc")}
+								</span>
 							</span>
 							<IconChevronRight
 								size={13}

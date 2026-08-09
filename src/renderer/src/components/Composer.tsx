@@ -16,6 +16,7 @@ import {
 } from "./SlashCommandMenu";
 import { useEscapeClose } from "./useEscapeClose";
 import type { RpcCommandInfo } from "../env";
+import { t } from "../i18n";
 
 interface Props {
 	value: string;
@@ -255,7 +256,7 @@ export function Composer({
 						value={draft}
 						onChange={(e) => setDraft(e.target.value)}
 						onBlur={handleBlur}
-						placeholder="Ask anything, @tag files, / for commands"
+						placeholder={t("composer_placeholder")}
 						rows={Math.min(8, Math.max(1, draft.split("\n").length))}
 						className="max-h-56 w-full resize-none bg-transparent px-2.5 pt-1.5 pb-2 text-[14px] leading-relaxed text-ink-200 caret-accent-400 outline-none placeholder:text-ink-600"
 						onKeyDown={handleKeyDown}

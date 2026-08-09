@@ -37,6 +37,7 @@ import {
 	type WorkingStyleId,
 } from "./components/WorkingIndicator";
 import { InitializingIndicator } from "./components/InitializingIndicator";
+import { setLang, type Lang } from "./i18n";
 
 const CWD_KEY = "pi-plus:cwd";
 const RECENT_KEY = "pi-plus:recent";
@@ -104,6 +105,13 @@ export default function App(): React.JSX.Element {
 	const [diffWrap, setDiffWrap] = useState(
 		() => localStorage.getItem("pi-plus:diff-wrap") === "true",
 	);
+	const [lang, setLangState] = useState<Lang>(
+		() => (localStorage.getItem("pi-plus:lang") as Lang) || "en",
+	);
+	useEffect(() => {
+		setLang(lang);
+		localStorage.setItem("pi-plus:lang", lang);
+	}, [lang]);
 	const [cwd, setCwd] = useState(loadCwd);
 	const [recentDirs, setRecentDirs] = useState<string[]>(loadRecent);
 	const [engineStatus, setEngineStatus] = useState<EngineStatus>("idle");
@@ -903,7 +911,7 @@ export default function App(): React.JSX.Element {
 					onToggle={() => setRightCollapsed((v) => !v)}
 					defaultWidth={360}
 					minWidth={280}
-					maxWidth={520}
+					maxWidth={1040}
 					railLabel="Panel"
 				>
 					<RightPanel
@@ -959,6 +967,8 @@ export default function App(): React.JSX.Element {
 					onSelectModel={handleSetModel}
 					diffWrap={diffWrap}
 					onDiffWrapChange={setDiffWrap}
+					lang={lang}
+					onLangChange={setLangState}
 				/>
 			)}
 		</div>
