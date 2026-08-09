@@ -215,7 +215,7 @@ app.whenReady().then(() => {
 
 	registerPtyIpc();
 	registerFsIpc();
-	registerGitIpc();
+	registerGitIpc(() => client);
 	registerBrowserIpc();
 
 	ipcMain.handle("pi:start", (_e, cwd: string) => startAgent(cwd));

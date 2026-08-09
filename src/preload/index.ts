@@ -44,6 +44,18 @@ const api = {
 		ipcRenderer.invoke("fs:writeFile", p, content),
 	gitStatus: () => ipcRenderer.invoke("git:status"),
 	gitDiffFile: (p: string) => ipcRenderer.invoke("git:diffFile", p),
+	gitInfo: () => ipcRenderer.invoke("git:info"),
+	gitRun: (
+		action: "commit" | "push" | "pull" | "checkout-branch",
+		payload?: { message?: string; name?: string },
+	) => ipcRenderer.invoke("git:run", action, payload),
+	gitCommitMessage: () => ipcRenderer.invoke("git:commitMessage"),
+	gitOpenPr: () => ipcRenderer.invoke("git:openPr"),
+	probeCommand: (cmd: "code" | "cursor" | "gh") =>
+		ipcRenderer.invoke("shell:probe", cmd),
+	openEditor: (editor: "code" | "cursor", cwd: string) =>
+		ipcRenderer.invoke("shell:openEditor", editor, cwd),
+	openPath: (path: string) => ipcRenderer.invoke("pi:openPath", path),
 	browserCapture: (wcId: number) => ipcRenderer.invoke("browser:capture", wcId),
 	browserDevtools: (wcId: number) =>
 		ipcRenderer.invoke("browser:devtools", wcId),

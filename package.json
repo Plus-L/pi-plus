@@ -17,6 +17,7 @@
     "test:fs-path": "node --experimental-strip-types test_fs_path.ts",
     "test:transcript": "node --experimental-strip-types test_transcript.ts",
     "test:git-porcelain": "node --experimental-strip-types test_git_porcelain.ts",
+    "test:git-msg": "node --experimental-strip-types test_git_msg.ts",
     "test:highlight": "node --experimental-strip-types test_highlight.ts",
     "test:diff": "node --experimental-strip-types test_diff.ts",
     "test:pty": "node --experimental-strip-types test_pty.ts"
