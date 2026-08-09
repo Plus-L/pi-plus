@@ -218,12 +218,8 @@ function SplitHalf({
 				<span className="flex w-[1.5ch] shrink-0 items-center justify-center font-mono text-[11px] text-ink-800 select-none">
 					{" "}
 				</span>
-				<span className={`${gutter} border-r border-ink-800/50 pr-1`}>
-					{" "}
-				</span>
-				<span className={`min-w-0 flex-1 pl-2 ${ws}`}>
-					{" "}
-				</span>
+				<span className={`${gutter} border-r border-ink-800/50 pr-1`}> </span>
+				<span className={`min-w-0 flex-1 pl-2 ${ws}`}> </span>
 			</div>
 		);
 	}
@@ -254,11 +250,7 @@ function SplitHalf({
 				{side === "old" ? (row.oldNo ?? "") : (row.newNo ?? "")}
 			</span>
 			<span className={`min-w-0 flex-1 pl-2 ${ws} ${ROW_TEXT[k]}`}>
-				{row.segs ? (
-					<Segments segs={row.segs} kind={k} />
-				) : (
-					row.text
-				)}
+				{row.segs ? <Segments segs={row.segs} kind={k} /> : row.text}
 			</span>
 		</div>
 	);
@@ -346,38 +338,38 @@ function FileDiff({
 						className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-500 transition-colors hover:bg-ink-700/40 hover:text-ink-300"
 						title="Copy diff"
 					>
-					{copied ? (
-						<IconCheck size={12} className="text-accent-400" />
-					) : (
-						<IconCopy size={12} />
-					)}
-				</button>
-			)}
-			{/* Unified / Split toggle */}
-			<div className="flex shrink-0 items-center gap-px rounded border border-ink-700/50">
-				<button
-					onClick={() => split && toggleSplit()}
-					title={t("unified")}
-					className={`flex items-center gap-1 rounded-l px-1.5 py-0.5 text-[11px] transition-colors ${
-						!split
-							? "bg-ink-700 text-ink-200"
-							: "text-ink-500 hover:bg-ink-700/40 hover:text-ink-300"
-					}`}
-				>
-					<IconList size={12} />
-				</button>
-				<button
-					onClick={() => !split && toggleSplit()}
-					title={t("split")}
-					className={`flex items-center gap-1 rounded-r px-1.5 py-0.5 text-[11px] transition-colors ${
-						split
-							? "bg-ink-700 text-ink-200"
-							: "text-ink-500 hover:bg-ink-700/40 hover:text-ink-300"
-					}`}
-				>
-					<IconColumns2 size={12} />
-				</button>
-			</div>
+						{copied ? (
+							<IconCheck size={12} className="text-accent-400" />
+						) : (
+							<IconCopy size={12} />
+						)}
+					</button>
+				)}
+				{/* Unified / Split toggle */}
+				<div className="flex shrink-0 items-center gap-px rounded border border-ink-700/50">
+					<button
+						onClick={() => split && toggleSplit()}
+						title={t("unified")}
+						className={`flex items-center gap-1 rounded-l px-1.5 py-0.5 text-[11px] transition-colors ${
+							!split
+								? "bg-ink-700 text-ink-200"
+								: "text-ink-500 hover:bg-ink-700/40 hover:text-ink-300"
+						}`}
+					>
+						<IconList size={12} />
+					</button>
+					<button
+						onClick={() => !split && toggleSplit()}
+						title={t("split")}
+						className={`flex items-center gap-1 rounded-r px-1.5 py-0.5 text-[11px] transition-colors ${
+							split
+								? "bg-ink-700 text-ink-200"
+								: "text-ink-500 hover:bg-ink-700/40 hover:text-ink-300"
+						}`}
+					>
+						<IconColumns2 size={12} />
+					</button>
+				</div>
 			</div>
 
 			{loading ? (
@@ -421,8 +413,8 @@ function FileDiff({
 									<div className="w-px shrink-0 bg-ink-800/50" />
 									<SplitHalf row={p.right} side="new" ws={ws} />
 								</div>
-								),
-							);
+							),
+						);
 					})()}
 				</div>
 			) : (

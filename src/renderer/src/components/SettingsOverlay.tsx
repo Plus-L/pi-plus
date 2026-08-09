@@ -174,9 +174,7 @@ function SectionContent({
 					<div className={row}>
 						<div>
 							<div className={label}>{t("message_density")}</div>
-							<div className={desc}>
-								{t("message_density_desc")}
-							</div>
+							<div className={desc}>{t("message_density_desc")}</div>
 						</div>
 						<select className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none">
 							<option>Comfortable</option>
@@ -205,9 +203,7 @@ function SectionContent({
 					<div className={row}>
 						<div>
 							<div className={label}>{t("show_thinking")}</div>
-							<div className={desc}>
-								{t("show_thinking_desc")}
-							</div>
+							<div className={desc}>{t("show_thinking_desc")}</div>
 						</div>
 						<input
 							type="checkbox"
@@ -253,9 +249,7 @@ function SectionContent({
 					<div className={row}>
 						<div>
 							<div className={label}>{t("auto_compaction")}</div>
-							<div className={desc}>
-								{t("auto_compaction_desc")}
-							</div>
+							<div className={desc}>{t("auto_compaction_desc")}</div>
 						</div>
 						<input
 							type="checkbox"
@@ -363,9 +357,7 @@ function SectionContent({
 					<div className={row}>
 						<div>
 							<div className={label}>{t("show_diffs_inline")}</div>
-							<div className={desc}>
-								{t("show_diffs_inline_desc")}
-							</div>
+							<div className={desc}>{t("show_diffs_inline_desc")}</div>
 						</div>
 						<input
 							type="checkbox"
@@ -376,9 +368,7 @@ function SectionContent({
 					<div className={row}>
 						<div>
 							<div className={label}>{t("wrap_long_lines")}</div>
-							<div className={desc}>
-								{t("wrap_long_lines_desc")}
-							</div>
+							<div className={desc}>{t("wrap_long_lines_desc")}</div>
 						</div>
 						<input
 							type="checkbox"
@@ -396,7 +386,9 @@ function SectionContent({
 						<div className={label}>{t("remote_connections")}</div>
 						<div className={desc}>{t("remote_connections_desc")}</div>
 					</div>
-					<span className="text-[11px] text-ink-500">{t("no_connections")}</span>
+					<span className="text-[11px] text-ink-500">
+						{t("no_connections")}
+					</span>
 				</div>
 			);
 		case "about":

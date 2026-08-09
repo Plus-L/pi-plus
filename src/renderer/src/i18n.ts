@@ -92,14 +92,20 @@ const D: Record<string, { en: string; zh: string }> = {
 		zh: "将代理推理显示为可折叠区域",
 	},
 	default_model: { en: "Default model", zh: "默认模型" },
-	default_model_desc: { en: "Used when starting a new session", zh: "新建会话时使用" },
+	default_model_desc: {
+		en: "Used when starting a new session",
+		zh: "新建会话时使用",
+	},
 	auto_compaction: { en: "Auto-compaction", zh: "自动压缩" },
 	auto_compaction_desc: {
 		en: "Summarize old context when the window fills",
 		zh: "窗口填满时自动摘要旧上下文",
 	},
 	auto_retry: { en: "Auto-retry", zh: "自动重试" },
-	auto_retry_desc: { en: "Retry failed turns automatically", zh: "自动重试失败的轮次" },
+	auto_retry_desc: {
+		en: "Retry failed turns automatically",
+		zh: "自动重试失败的轮次",
+	},
 	working_directory: { en: "Working directory", zh: "工作目录" },
 	working_directory_desc: {
 		en: "Where the agent runs commands",
@@ -130,7 +136,10 @@ const D: Record<string, { en: string; zh: string }> = {
 	unified: { en: "Unified", zh: "合并" },
 	split: { en: "Split", zh: "分栏" },
 	remote_connections: { en: "Remote connections", zh: "远程连接" },
-	remote_connections_desc: { en: "SSH / remote agent servers", zh: "SSH / 远程代理服务器" },
+	remote_connections_desc: {
+		en: "SSH / remote agent servers",
+		zh: "SSH / 远程代理服务器",
+	},
 	no_connections: { en: "none configured", zh: "未配置" },
 	session_storage: { en: "Session storage", zh: "会话存储" },
 	session_storage_desc: {
