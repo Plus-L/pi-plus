@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { IconPlus, IconX } from "@tabler/icons-react";
 
 export interface SessionTabItem {
@@ -65,3 +66,18 @@ export function SessionTabs({
 		</div>
 	);
 }
+
+// Skip re-render during streaming unless the visible tab strip changed. The
+// `tabs` array is rebuilt each App render, so compare by id/title content.
+function tabsEqual(prev: Props, next: Props): boolean {
+	if (prev.activeId !== next.activeId) return false;
+	const a = prev.tabs;
+	const b = next.tabs;
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) {
+		if (a[i].id !== b[i].id || a[i].title !== b[i].title) return false;
+	}
+	return true;
+}
+
+export const SessionTabsMemo = memo(SessionTabs, tabsEqual);

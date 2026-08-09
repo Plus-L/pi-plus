@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconArrowDown, IconX } from "@tabler/icons-react";
-import { SessionSidebar, type SessionInfo } from "./components/SessionSidebar";
-import { SessionTabs, type SessionTabItem } from "./components/SessionTabs";
+import {
+	SessionSidebarMemo,
+	type SessionInfo,
+} from "./components/SessionSidebar";
+import { SessionTabsMemo, type SessionTabItem } from "./components/SessionTabs";
 import { TitleBar } from "./components/TitleBar";
-import { MessageRow } from "./components/MessageRow";
-import { ToolCard } from "./components/ToolCard";
+import { MessageRowMemo } from "./components/MessageRow";
+import { ToolCardMemo } from "./components/ToolCard";
 import { Composer } from "./components/Composer";
 import {
 	RightPanel,
@@ -20,7 +23,6 @@ import {
 	applyTranscriptEvent,
 	appendUserMessage,
 	buildTranscriptFromMessages,
-	cloneTranscript,
 	confirmPendingUser,
 	createTranscriptState,
 	groupBlocks,
@@ -380,18 +382,20 @@ export default function App(): React.JSX.Element {
 				const id = activeTabIdRef.current;
 				return prev.map((t) => {
 					if (t.id !== id) return t;
-					const next = cloneTranscript(t.transcript);
 					// The user's prompt was already rendered optimistically on send; the
 					// engine echoes it back via message_start. Confirm the pending block
 					// instead of pushing a duplicate.
 					const isUserStart =
 						event.type === "message_start" &&
 						(event.message as { role?: string })?.role === "user";
-					if (isUserStart && confirmPendingUser(next)) {
-						return { ...t, transcript: next };
+					if (isUserStart) {
+						const confirmed = confirmPendingUser(t.transcript);
+						if (confirmed) return { ...t, transcript: confirmed };
 					}
-					applyTranscriptEvent(next, event);
-					return { ...t, transcript: next };
+					return {
+						...t,
+						transcript: applyTranscriptEvent(t.transcript, event),
+					};
 				});
 			});
 			if (event.type === "agent_start") setRunning(true);
@@ -494,6 +498,15 @@ export default function App(): React.JSX.Element {
 		);
 		if (id) patchTab(id, { initializing: true });
 		try {
+			// Cross-project: if this session lives in a different working directory
+			// than the engine, re-spawn in that cwd first. switchSession only swaps
+			// the conversation file, not the working dir — the Composer's PROJECT
+			// and the right-panel Files/Diff/Terminal roots would stay on the old
+			// project otherwise. startEngine handles re-rooting FS/Git/Terminal
+			// and sets `cwd` state so the whole GUI follows the session.
+			if (session?.cwd && session.cwd !== cwd) {
+				await startEngine(session.cwd);
+			}
 			await window.pi.switchSession(sessionPath);
 			// Rebuild historical transcript from stored messages.
 			let built: TranscriptState;
@@ -545,8 +558,7 @@ export default function App(): React.JSX.Element {
 		// Optimistic: render the user's prompt instantly (before the engine
 		// echoes it back over IPC) so the right column updates with no lag. The
 		// block is marked pending and confirmed when message_start arrives.
-		const next = cloneTranscript(transcript);
-		appendUserMessage(next, text);
+		const next = appendUserMessage(transcript, text);
 		patchTab(id, {
 			input: "",
 			transcript: next,
@@ -617,7 +629,9 @@ export default function App(): React.JSX.Element {
 	// only tab bookkeeping lives here.
 	// ------------------------------------------------------------------
 
-	function openDiff(path: string): void {
+	// Stable so the memoized MessageRow/ToolCard comparators can skip re-render
+	// during streaming (an inline openDiff would defeat the memo every token).
+	const openDiff = useCallback((path: string) => {
 		const id = `diff:${path}`;
 		setRightTabs((prev) =>
 			prev.some((t) => t.id === id)
@@ -626,7 +640,7 @@ export default function App(): React.JSX.Element {
 		);
 		setActiveRightTab(id);
 		setRightCollapsed(false);
-	}
+	}, []);
 
 	const closeRightTab = useCallback(
 		(id: string) => {
@@ -687,7 +701,7 @@ export default function App(): React.JSX.Element {
 					maxWidth={380}
 					railLabel="Sessions"
 				>
-					<SessionSidebar
+					<SessionSidebarMemo
 						activeId={currentSession ?? ""}
 						onSelect={(p) => void handleSwitchSession(p)}
 						onNewSession={() => void handleNewSession()}
@@ -700,7 +714,7 @@ export default function App(): React.JSX.Element {
 				{/* Center: session tabs + header + message stream */}
 				<main className="relative flex min-w-0 flex-1 flex-col">
 					{/* Center multi-session tab strip */}
-					<SessionTabs
+					<SessionTabsMemo
 						tabs={tabItems}
 						activeId={activeTabId}
 						onActivate={(id) => {
@@ -746,13 +760,13 @@ export default function App(): React.JSX.Element {
 								<div className="mx-auto max-w-[760px] px-4 py-6">
 									{groups.map((g, i) =>
 										g.kind === "message" ? (
-											<MessageRow
+											<MessageRowMemo
 												key={`m-${i}`}
 												group={g}
 												onOpenDiff={openDiff}
 											/>
 										) : (
-											<ToolCard
+											<ToolCardMemo
 												key={`t-${i}`}
 												tool={g.tool}
 												onOpenDiff={openDiff}

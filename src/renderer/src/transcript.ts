@@ -49,45 +49,57 @@ export function createTranscriptState(): TranscriptState {
 	};
 }
 
-/** Immutable clone so callers can patch a transcript without mutating state.
- * Blocks are deep-copied (not shared references): React StrictMode double-invokes
- * state updaters, so mutating a shared block would corrupt the previous state
- * and cause double renders (e.g. a duplicated user message). */
-export function cloneTranscript(state: TranscriptState): TranscriptState {
+/** Replace the block at `index` with `next` only if it actually changed.
+ * Unchanged blocks keep their reference so memoized renderers skip re-render
+ * during streaming (only the streaming block gets a new identity per token). */
+function replaceBlock(
+	blocks: UiBlock[],
+	index: number,
+	next: UiBlock,
+): UiBlock[] {
+	return blocks[index] === next
+		? blocks
+		: blocks.map((b, i) => (i === index ? next : b));
+}
+
+/** Optimistically render the user's prompt before the engine echoes it back.
+ * Pure: returns a new state, sharing unchanged block references. */
+export function appendUserMessage(
+	state: TranscriptState,
+	text: string,
+): TranscriptState {
 	return {
-		blocks: state.blocks.map((b) => ({ ...b })),
-		assistantIndex: state.assistantIndex,
-		lastAssistantMessageIndex: state.lastAssistantMessageIndex,
-		draft: {
-			textByIndex: new Map(state.draft.textByIndex),
-			thinkingByIndex: new Map(state.draft.thinkingByIndex),
-		},
+		...state,
+		blocks: [
+			...state.blocks,
+			{
+				kind: "message",
+				role: "user",
+				text,
+				thinking: "",
+				streaming: false,
+				pending: true,
+			},
+		],
 	};
 }
 
-/** Optimistically render the user's prompt before the engine echoes it back. */
-export function appendUserMessage(state: TranscriptState, text: string): void {
-	state.blocks.push({
-		kind: "message",
-		role: "user",
-		text,
-		thinking: "",
-		streaming: false,
-		pending: true,
-	});
-}
-
 /** Confirm the most recent pending user block when its message_start arrives,
- * so the optimistic render isn't duplicated. Returns true if one was found. */
-export function confirmPendingUser(state: TranscriptState): boolean {
+ * so the optimistic render isn't duplicated. Pure: returns the new state, or
+ * null if no pending user block was found (caller should apply the event). */
+export function confirmPendingUser(
+	state: TranscriptState,
+): TranscriptState | null {
 	for (let i = state.blocks.length - 1; i >= 0; i--) {
 		const b = state.blocks[i];
 		if (b.kind === "message" && b.role === "user" && b.pending) {
-			b.pending = false;
-			return true;
+			return {
+				...state,
+				blocks: replaceBlock(state.blocks, i, { ...b, pending: false }),
+			};
 		}
 	}
-	return false;
+	return null;
 }
 
 function currentAssistantText(state: TranscriptState): string {
@@ -98,42 +110,93 @@ function currentAssistantThinking(state: TranscriptState): string {
 	return Array.from(state.draft.thinkingByIndex.values()).join("");
 }
 
-function ensureAssistant(state: TranscriptState): void {
-	if (state.assistantIndex === null) {
-		state.assistantIndex =
-			state.blocks.push({
+/** Pure: ensure an assistant block exists and set its text/thinking from the
+ * draft. Returns the same state if nothing changed (stable refs for memo). */
+function withAssistantText(
+	state: TranscriptState,
+	text: string,
+	thinking: string,
+): TranscriptState {
+	let blocks = state.blocks;
+	let assistantIndex = state.assistantIndex;
+	let lastAssistantMessageIndex = state.lastAssistantMessageIndex;
+	if (assistantIndex === null) {
+		assistantIndex = blocks.length;
+		lastAssistantMessageIndex = assistantIndex;
+		blocks = [
+			...blocks,
+			{
 				kind: "message",
 				role: "assistant",
-				text: "",
-				thinking: "",
+				text,
+				thinking,
 				streaming: true,
-			}) - 1;
-		state.lastAssistantMessageIndex = state.assistantIndex;
-	}
-}
-
-function syncAssistant(state: TranscriptState): void {
-	if (state.assistantIndex === null) return;
-	const b = state.blocks[state.assistantIndex];
-	if (b && b.kind === "message") {
-		b.text = currentAssistantText(state);
-		b.thinking = currentAssistantThinking(state);
-	}
-}
-
-function closeAssistant(state: TranscriptState): void {
-	if (state.assistantIndex !== null) {
-		const b = state.blocks[state.assistantIndex];
-		if (b && b.kind === "message") {
-			b.text = currentAssistantText(state);
-			b.thinking = currentAssistantThinking(state);
-			b.streaming = false;
+			},
+		];
+	} else {
+		const cur = blocks[assistantIndex];
+		if (
+			cur.kind === "message" &&
+			cur.text === text &&
+			cur.thinking === thinking
+		) {
+			return state;
 		}
-		state.lastAssistantMessageIndex = state.assistantIndex;
+		const next: UiBlock =
+			cur.kind === "message"
+				? { ...cur, text, thinking }
+				: {
+						kind: "message",
+						role: "assistant",
+						text,
+						thinking,
+						streaming: true,
+					};
+		blocks = replaceBlock(blocks, assistantIndex, next);
 	}
-	state.assistantIndex = null;
-	state.draft.textByIndex.clear();
-	state.draft.thinkingByIndex.clear();
+	return {
+		...state,
+		blocks,
+		assistantIndex,
+		lastAssistantMessageIndex,
+	};
+}
+
+/** Pure: close the streaming assistant block (streaming=false) and reset draft. */
+function closeAssistant(state: TranscriptState): TranscriptState {
+	if (state.assistantIndex === null) return state;
+	const idx = state.assistantIndex;
+	const cur = state.blocks[idx];
+	const next: UiBlock =
+		cur.kind === "message" ? { ...cur, streaming: false } : cur;
+	return {
+		...state,
+		blocks: replaceBlock(state.blocks, idx, next),
+		assistantIndex: null,
+		lastAssistantMessageIndex: idx,
+		draft: { textByIndex: new Map(), thinkingByIndex: new Map() },
+	};
+}
+
+/** Pure: resync the assistant block's text/thinking from final message content. */
+function resyncAssistant(
+	state: TranscriptState,
+	message: unknown,
+): TranscriptState {
+	if (state.assistantIndex === null) return state;
+	const idx = state.assistantIndex;
+	const text = textOfContent((message as { content?: unknown }).content);
+	const thinking = thinkingOfContent(
+		(message as { content?: unknown }).content,
+	);
+	if (text === "" && thinking === "") return state;
+	const cur = state.blocks[idx];
+	if (cur.kind !== "message") return state;
+	if (cur.text === text && cur.thinking === thinking) return state;
+	return {
+		...state,
+		blocks: replaceBlock(state.blocks, idx, { ...cur, text, thinking }),
+	};
 }
 
 function msgRole(message: unknown): "user" | "assistant" {
@@ -188,44 +251,31 @@ function thinkingOfMessage(message: AgentMessage): string {
 	return thinkingOfContent((message as { content?: unknown }).content);
 }
 
-/** Authority-resync a message block from the final message content. */
-function resyncAssistant(state: TranscriptState, message: unknown): void {
-	if (state.assistantIndex === null) return;
-	const b = state.blocks[state.assistantIndex];
-	if (b && b.kind === "message") {
-		const text = textOfContent((message as { content?: unknown }).content);
-		const thinking = thinkingOfContent(
-			(message as { content?: unknown }).content,
-		);
-		if (text !== "" || thinking !== "") {
-			b.text = text;
-			b.thinking = thinking;
-		}
-	}
-}
-
 export function applyTranscriptEvent(
 	state: TranscriptState,
 	event: JsonAgentSessionEvent,
-): void {
+): TranscriptState {
 	switch (event.type) {
 		case "message_start": {
 			const role = msgRole(event.message);
-			const idx =
-				state.blocks.push({
-					kind: "message",
-					role,
-					text: textOfMessage(event.message as AgentMessage),
-					thinking: thinkingOfMessage(event.message as AgentMessage),
-					// An assistant turn is working/streaming from the moment it starts
-					// until it's closed (message_end / done / agent_settled).
-					streaming: role === "assistant",
-				}) - 1;
-			if (role === "assistant") {
-				state.assistantIndex = idx;
-				state.lastAssistantMessageIndex = idx;
-			}
-			break;
+			const block: UiBlock = {
+				kind: "message",
+				role,
+				text: textOfMessage(event.message as AgentMessage),
+				thinking: thinkingOfMessage(event.message as AgentMessage),
+				// An assistant turn is working/streaming from the moment it starts
+				// until it's closed (message_end / done / agent_settled).
+				streaming: role === "assistant",
+			};
+			const blocks = [...state.blocks, block];
+			const idx = blocks.length - 1;
+			return {
+				...state,
+				blocks,
+				assistantIndex: role === "assistant" ? idx : state.assistantIndex,
+				lastAssistantMessageIndex:
+					role === "assistant" ? idx : state.lastAssistantMessageIndex,
+			};
 		}
 		case "message_update": {
 			const d = event.assistantMessageEvent;
@@ -233,99 +283,142 @@ export function applyTranscriptEvent(
 				case "text_start":
 				case "thinking_start":
 				case "start":
-					ensureAssistant(state);
-					syncAssistant(state);
-					break;
-				case "text_delta":
-					ensureAssistant(state);
-					state.draft.textByIndex.set(
-						d.contentIndex,
-						(state.draft.textByIndex.get(d.contentIndex) ?? "") + d.delta,
+					return withAssistantText(
+						state,
+						currentAssistantText(state),
+						currentAssistantThinking(state),
 					);
-					syncAssistant(state);
-					break;
-				case "thinking_delta":
-					ensureAssistant(state);
-					state.draft.thinkingByIndex.set(
+				case "text_delta": {
+					const textByIndex = new Map(state.draft.textByIndex);
+					textByIndex.set(
 						d.contentIndex,
-						(state.draft.thinkingByIndex.get(d.contentIndex) ?? "") + d.delta,
+						(textByIndex.get(d.contentIndex) ?? "") + d.delta,
 					);
-					syncAssistant(state);
-					break;
-				case "text_end":
-					ensureAssistant(state);
-					state.draft.textByIndex.set(
+					const next: TranscriptState = {
+						...state,
+						draft: { ...state.draft, textByIndex },
+					};
+					return withAssistantText(
+						next,
+						currentAssistantText(next),
+						currentAssistantThinking(next),
+					);
+				}
+				case "thinking_delta": {
+					const thinkingByIndex = new Map(state.draft.thinkingByIndex);
+					thinkingByIndex.set(
+						d.contentIndex,
+						(thinkingByIndex.get(d.contentIndex) ?? "") + d.delta,
+					);
+					const next: TranscriptState = {
+						...state,
+						draft: { ...state.draft, thinkingByIndex },
+					};
+					return withAssistantText(
+						next,
+						currentAssistantText(next),
+						currentAssistantThinking(next),
+					);
+				}
+				case "text_end": {
+					const textByIndex = new Map(state.draft.textByIndex);
+					textByIndex.set(d.contentIndex, (d as { content: string }).content);
+					const next: TranscriptState = {
+						...state,
+						draft: { ...state.draft, textByIndex },
+					};
+					return withAssistantText(
+						next,
+						currentAssistantText(next),
+						currentAssistantThinking(next),
+					);
+				}
+				case "thinking_end": {
+					const thinkingByIndex = new Map(state.draft.thinkingByIndex);
+					thinkingByIndex.set(
 						d.contentIndex,
 						(d as { content: string }).content,
 					);
-					syncAssistant(state);
-					break;
-				case "thinking_end":
-					ensureAssistant(state);
-					state.draft.thinkingByIndex.set(
-						d.contentIndex,
-						(d as { content: string }).content,
+					const next: TranscriptState = {
+						...state,
+						draft: { ...state.draft, thinkingByIndex },
+					};
+					return withAssistantText(
+						next,
+						currentAssistantText(next),
+						currentAssistantThinking(next),
 					);
-					syncAssistant(state);
-					break;
+				}
 				case "done":
-					closeAssistant(state);
-					break;
-				case "error":
-					ensureAssistant(state);
-					state.draft.textByIndex.set(
+					return closeAssistant(state);
+				case "error": {
+					const textByIndex = new Map(state.draft.textByIndex);
+					textByIndex.set(
 						-1,
 						(d.error as unknown as { errorMessage?: string }).errorMessage ??
 							"(error)",
 					);
-					closeAssistant(state);
-					break;
+					const next: TranscriptState = {
+						...state,
+						draft: { ...state.draft, textByIndex },
+					};
+					return closeAssistant(next);
+				}
 				case "toolcall_start":
 				case "toolcall_delta":
 				case "toolcall_end":
 					// Tool cards come from tool_execution_* events; nothing to render here.
-					break;
+					return state;
 				default:
-					break;
+					return state;
 			}
-			break;
 		}
 		case "message_end": {
+			let next = state;
 			if (msgRole(event.message) === "assistant")
-				resyncAssistant(state, event.message);
-			closeAssistant(state);
-			break;
+				next = resyncAssistant(next, event.message);
+			return closeAssistant(next);
 		}
 		case "tool_execution_start": {
-			state.blocks.push({
+			const block: UiBlock = {
 				kind: "tool",
 				toolCallId: event.toolCallId,
 				toolName: event.toolName,
 				args: event.args,
 				status: "running",
 				parentIndex: state.lastAssistantMessageIndex,
-			});
-			break;
+			};
+			return { ...state, blocks: [...state.blocks, block] };
 		}
 		case "tool_execution_update": {
-			const last = findTool(state, event.toolCallId);
-			if (last)
-				last.output =
-					(event as { partialResult?: unknown }).partialResult ?? last.output;
-			break;
+			const idx = findToolIndex(state.blocks, event.toolCallId);
+			if (idx < 0) return state;
+			const cur = state.blocks[idx];
+			if (cur.kind !== "tool") return state;
+			const output =
+				(event as { partialResult?: unknown }).partialResult ?? cur.output;
+			if (cur.output === output) return state;
+			return {
+				...state,
+				blocks: replaceBlock(state.blocks, idx, { ...cur, output }),
+			};
 		}
 		case "tool_execution_end": {
-			const last = findTool(state, event.toolCallId);
-			if (last) {
-				last.output = (event as { result?: unknown }).result ?? last.output;
-				last.status = event.isError ? "error" : "done";
-			}
-			break;
+			const idx = findToolIndex(state.blocks, event.toolCallId);
+			if (idx < 0) return state;
+			const cur = state.blocks[idx];
+			if (cur.kind !== "tool") return state;
+			const output = (event as { result?: unknown }).result ?? cur.output;
+			const status: "done" | "error" = event.isError ? "error" : "done";
+			if (cur.output === output && cur.status === status) return state;
+			return {
+				...state,
+				blocks: replaceBlock(state.blocks, idx, { ...cur, output, status }),
+			};
 		}
 		case "agent_settled":
 		case "agent_end": {
-			closeAssistant(state);
-			break;
+			return closeAssistant(state);
 		}
 		case "turn_start":
 		case "turn_end":
@@ -338,33 +431,34 @@ export function applyTranscriptEvent(
 		case "auto_retry_start":
 		case "auto_retry_end":
 			// Known but not rendered in the transcript stream.
-			break;
+			return state;
 		default: {
-			state.blocks.push({
-				kind: "unknown",
-				type: (event as { type: string }).type,
-			});
+			return {
+				...state,
+				blocks: [
+					...state.blocks,
+					{ kind: "unknown", type: (event as { type: string }).type },
+				],
+			};
 		}
 	}
 }
 
-function findTool(
-	state: TranscriptState,
-	toolCallId: string,
-): Extract<UiBlock, { kind: "tool" }> | undefined {
-	for (let i = state.blocks.length - 1; i >= 0; i--) {
-		const b = state.blocks[i];
-		if (b && b.kind === "tool" && b.toolCallId === toolCallId) return b;
+/** Index of the last tool block with this toolCallId, or -1. */
+function findToolIndex(blocks: UiBlock[], toolCallId: string): number {
+	for (let i = blocks.length - 1; i >= 0; i--) {
+		const b = blocks[i];
+		if (b && b.kind === "tool" && b.toolCallId === toolCallId) return i;
 	}
-	return undefined;
+	return -1;
 }
 
 /** Flatten an event batch into a transcript. */
 export function buildTranscript(
 	events: Iterable<JsonAgentSessionEvent>,
 ): TranscriptState {
-	const state = createTranscriptState();
-	for (const ev of events) applyTranscriptEvent(state, ev);
+	let state = createTranscriptState();
+	for (const ev of events) state = applyTranscriptEvent(state, ev);
 	return state;
 }
 

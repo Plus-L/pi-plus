@@ -107,7 +107,11 @@ function DiffSurface({ path }: { path: string }): React.JSX.Element {
 					else if (line.startsWith("-") && !line.startsWith("---"))
 						cls = "bg-err-500/15 pl-1 text-err-300";
 					else if (line.startsWith("@@")) cls = "text-ink-500";
-					else if (line.startsWith("+++") || line.startsWith("---"))
+					else if (
+						line.startsWith("+++") ||
+						line.startsWith("---") ||
+						/ → /.test(line.slice(0, 60)) // renames: "old.ts -> new.ts"
+					)
 						cls = "text-ink-500";
 					return (
 						<span key={i} className={`block ${cls}`}>

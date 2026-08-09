@@ -14,7 +14,11 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
-    "test:fs-path": "node --experimental-strip-types test_fs_path.ts"
+    "test:fs-path": "node --experimental-strip-types test_fs_path.ts",
+    "test:transcript": "node --experimental-strip-types test_transcript.ts",
+    "test:git-porcelain": "node --experimental-strip-types test_git_porcelain.ts",
+    "test:highlight": "node --experimental-strip-types test_highlight.ts",
+    "test:pty": "node --experimental-strip-types test_pty.ts"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "^0.84.1",
@@ -26,6 +30,7 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "geist": "^1.7.2",
+    "highlight.js": "^11.11.1",
     "motion": "^13.0.0",
     "node-pty": "^1.1.0",
     "react": "^18.3.0",

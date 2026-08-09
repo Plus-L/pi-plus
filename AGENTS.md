@@ -140,6 +140,43 @@ already the invocation name (skills arrive as `skill:<name>`), so inserting
 - Delete over add. Update stale comments when the architecture changes (the
   "HomePage pre-fills input" comment was wrong and was removed).
 
-# 可参考项目：
+## Performance — self-review before claiming done
+
+High-frequency UI is the #1 recurring failure mode in this repo (see
+"Renderer performance" above). It is a standing requirement, not a review
+step: watch for it *while* coding, and self-review for it before declaring a
+task complete.
+
+While writing:
+
+- `onChange`/pointer handlers must not trigger parent-wide re-renders.
+  Per-input draft state lives in the owning component; sync up only on
+  blur/commit/send — never per keystroke.
+- No `backdrop-blur` on anything that repaints while typing or animating.
+- Memoize (`React.memo` / `useMemo`) any subtree that renders per-frame or
+  per-keystroke; keep props referentially stable (no fresh inline callbacks
+  into memoized children).
+- Animate only `transform`/`opacity` (Motion), never layout props.
+
+Self-review checklist before claiming done (run for every change that touches
+rendering or data flow):
+
+1. Does any keystroke / scroll / pointer move re-render more than the subtree
+   it must touch? If yes, isolate the state.
+2. Is any expensive work (syntax highlighting, diff computation, tree
+   building) running on every render instead of memoized on its real
+   dependency?
+3. Is any per-frame value (mouse/scroll position, cursor) in React state
+   instead of a Motion `useMotionValue`?
+4. Any list rendered without stable keys, or a large list rebuilt each
+   render?
+5. Any `backdrop-blur` or heavy shadow on a hot surface?
+
+If any answer is "yes", fix it where the shared cause lives (root cause, not
+symptom) before marking the task complete. Performance defects are treated
+like correctness defects: a task is not done with a known perf regression.
+
+# 可参考项目
+
 t3code - D:\WorkSpace\Project\AI\t3code
 hermes - D:\WorkSpace\Project\python\hermes-agent

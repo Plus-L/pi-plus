@@ -2,6 +2,7 @@ import { ipcMain } from "electron";
 import { execFile } from "node:child_process";
 import { relative } from "node:path";
 import { resolveWithinRoot } from "./fs-path";
+import { parsePorcelain } from "./git-status";
 
 /**
  * Real `git diff` for the Diff surface.
@@ -26,6 +27,29 @@ export function registerGitIpc(): void {
 		setGitRoot(cwd);
 		return { ok: true as const };
 	});
+
+	ipcMain.handle(
+		"git:status",
+		() =>
+			new Promise<{
+				ok: boolean;
+				status?: Record<string, string>;
+				error?: string;
+			}>((res) => {
+				if (!root)
+					return res({ ok: false as const, error: "No project loaded" });
+				execFile(
+					"git",
+					["status", "--porcelain", "-z"],
+					{ cwd: root, maxBuffer: 10 * 1024 * 1024 },
+					(err, stdout) => {
+						if (err)
+							return res({ ok: false as const, error: "Not a git repo" });
+						res({ ok: true as const, status: parsePorcelain(stdout) });
+					},
+				);
+			}),
+	);
 
 	ipcMain.handle(
 		"git:diffFile",

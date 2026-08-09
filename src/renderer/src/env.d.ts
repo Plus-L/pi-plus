@@ -71,9 +71,7 @@ export interface PiDockApi {
 	ptyData: (listener: (data: string) => void) => () => void;
 	ptyStarted: (listener: () => void) => () => void;
 	ptyExit: (listener: (code: number) => void) => () => void;
-	fsListDir: (
-		p: string,
-	) => Promise<
+	fsListDir: (p: string) => Promise<
 		| {
 				ok: true;
 				root: string;
@@ -91,6 +89,9 @@ export interface PiDockApi {
 	gitDiffFile: (
 		p: string,
 	) => Promise<{ ok: true; diff: string } | { ok: false; error: string }>;
+	gitStatus: () => Promise<
+		{ ok: true; status: Record<string, string> } | { ok: false; error: string }
+	>;
 }
 
 declare global {

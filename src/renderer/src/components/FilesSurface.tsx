@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
 	IconFolder,
 	IconFolderOpen,
-	IconFile,
 	IconChevronRight,
 	IconRefresh,
 } from "@tabler/icons-react";
+import { fileIcon, fileIconClass } from "./fileIcons";
+import { highlight } from "./highlight";
 
 /**
  * Files surface: a real directory-tree browser rooted at the agent's cwd.
  * Expand folders, click a file to open it in a read/edit pane. All fs
  * operations go through window.pi (IPC -> main, path-traversal guarded).
+ *
+ * t3code-aligned touches: per-language file icons, git-status badges
+ * (M/A/D/??) on each entry, and syntax-highlighted file preview. Highlighting
+ * is memoized on [content, name] so it never re-runs on unrelated renders.
  */
 
 interface TreeNode {
@@ -32,6 +37,27 @@ function dirIcon(open: boolean): React.JSX.Element {
 	);
 }
 
+/** Git status letter -> small badge. Keeps ONE semantic color per status. */
+function StatusBadge({ code }: { code: string }): React.JSX.Element | null {
+	const map: Record<string, { label: string; cls: string }> = {
+		M: { label: "M", cls: "bg-accent-500/15 text-accent-300" },
+		A: { label: "A", cls: "bg-info-400/15 text-info-400" },
+		D: { label: "D", cls: "bg-err-500/15 text-err-400" },
+		R: { label: "R", cls: "bg-accent-500/15 text-accent-300" },
+		C: { label: "C", cls: "bg-accent-500/15 text-accent-300" },
+		"?": { label: "U", cls: "bg-ink-600/40 text-ink-400" },
+	};
+	const s = map[code];
+	if (!s) return null;
+	return (
+		<span
+			className={`ml-1 inline-flex h-[14px] min-w-[14px] items-center justify-center rounded px-0.5 font-mono text-[9px] font-semibold leading-none ${s.cls}`}
+		>
+			{s.label}
+		</span>
+	);
+}
+
 export function FilesSurface(): React.JSX.Element {
 	const [tree, setTree] = useState<TreeNode[]>([]);
 	const [loaded, setLoaded] = useState<Loaded>(new Map());
@@ -41,6 +67,7 @@ export function FilesSurface(): React.JSX.Element {
 	const [draft, setDraft] = useState("");
 	const [editing, setEditing] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [gitStatus, setGitStatus] = useState<Record<string, string>>({});
 
 	const loadDir = useCallback(async (path: string): Promise<TreeNode[]> => {
 		if (!window.pi) return [];
@@ -53,6 +80,13 @@ export function FilesSurface(): React.JSX.Element {
 		}));
 	}, []);
 
+	const fetchGit = useCallback(async () => {
+		if (!window.pi) return;
+		const res = await window.pi.gitStatus();
+		if (res.ok && res.status) setGitStatus(res.status);
+		else setGitStatus({});
+	}, []);
+
 	const refresh = useCallback(async () => {
 		if (!window.pi) return;
 		const res = await window.pi.fsListDir("");
@@ -61,14 +95,11 @@ export function FilesSurface(): React.JSX.Element {
 			return;
 		}
 		setTree(
-			res.entries.map((e) => ({
-				name: e.name,
-				path: e.path,
-				type: e.type,
-			})),
+			res.entries.map((e) => ({ name: e.name, path: e.path, type: e.type })),
 		);
 		setError(null);
-	}, []);
+		void fetchGit();
+	}, [fetchGit]);
 
 	useEffect(() => {
 		void refresh();
@@ -84,7 +115,6 @@ export function FilesSurface(): React.JSX.Element {
 		const next = new Set(expanded);
 		next.add(node.path);
 		setExpanded(next);
-		// Lazy-load children.
 		if (!loaded.has(node.path)) {
 			const children = await loadDir(node.path);
 			setLoaded((m) => {
@@ -100,6 +130,7 @@ export function FilesSurface(): React.JSX.Element {
 			void toggleDir(node);
 			return;
 		}
+		if (!window.pi) return;
 		const res = await window.pi.fsReadFile(node.path);
 		if (!res.ok) {
 			setError(res.error);
@@ -113,7 +144,7 @@ export function FilesSurface(): React.JSX.Element {
 	}
 
 	function save(): void {
-		if (!openFile) return;
+		if (!openFile || !window.pi) return;
 		void window.pi
 			.fsWriteFile(openFile, draft)
 			.then((res) => {
@@ -121,14 +152,23 @@ export function FilesSurface(): React.JSX.Element {
 				else {
 					setContent(draft);
 					setEditing(false);
+					void fetchGit(); // status may change after an edit
 				}
 			})
 			.catch(() => setError("Write failed"));
 	}
 
+	// Highlight only when not editing; memoized on [content, name] — never per-render.
+	const highlighted = useMemo(
+		() => (openFile && !editing ? highlight(content, openFile) : ""),
+		[openFile, content, editing],
+	);
+
 	function renderNode(node: TreeNode, depth: number): React.JSX.Element {
 		const isOpen = expanded.has(node.path);
 		const children = node.type === "dir" ? loaded.get(node.path) : undefined;
+		const status = gitStatus[node.path];
+		const FileIcon = node.type === "file" ? fileIcon(node.name) : null;
 		return (
 			<div key={node.path}>
 				<button
@@ -154,10 +194,16 @@ export function FilesSurface(): React.JSX.Element {
 					) : (
 						<>
 							<span className="w-[11px] shrink-0" />
-							<IconFile size={ICON_SIZE} className="shrink-0 text-ink-600" />
+							{FileIcon && (
+								<FileIcon
+									size={ICON_SIZE}
+									className={`shrink-0 ${fileIconClass(node.name)}`}
+								/>
+							)}
 						</>
 					)}
 					<span className="truncate">{node.name}</span>
+					{status && <StatusBadge code={status} />}
 				</button>
 				{isOpen &&
 					(children ? (
@@ -243,9 +289,10 @@ export function FilesSurface(): React.JSX.Element {
 							className="min-h-0 flex-1 resize-none bg-ink-950 p-3 font-mono text-[12px] leading-relaxed text-ink-200 outline-none"
 						/>
 					) : (
-						<pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap p-3 font-mono text-[12px] leading-relaxed text-ink-200">
-							{content}
-						</pre>
+						<pre
+							className="min-h-0 flex-1 overflow-auto p-3 font-mono text-[12px] leading-relaxed"
+							dangerouslySetInnerHTML={{ __html: highlighted }}
+						/>
 					)}
 				</div>
 			) : (

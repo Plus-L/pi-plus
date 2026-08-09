@@ -42,6 +42,7 @@ const api = {
 	fsReadFile: (p: string) => ipcRenderer.invoke("fs:readFile", p),
 	fsWriteFile: (p: string, content: string) =>
 		ipcRenderer.invoke("fs:writeFile", p, content),
+	gitStatus: () => ipcRenderer.invoke("git:status"),
 	gitDiffFile: (p: string) => ipcRenderer.invoke("git:diffFile", p),
 	// Frameless-window controls (fire-and-forget).
 	minimizeWindow: () => ipcRenderer.send("win:minimize"),

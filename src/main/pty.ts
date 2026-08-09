@@ -1,5 +1,6 @@
 import { spawn, type IPty } from "node-pty";
 import { type BrowserWindow, ipcMain } from "electron";
+import { terminalLaunch } from "./pty-launch";
 
 /**
  * Interactive PTY terminal manager.
@@ -8,6 +9,9 @@ import { type BrowserWindow, ipcMain } from "electron";
  * to the renderer over `pty:data`; the renderer sends input/resize via
  * `pty:input` / `pty:resize`. On Windows this uses ConPTY (node-pty's
  * WindowsTerminal), on POSIX a real pty.
+ *
+ * Shell resolution + PATH augmentation live in `pty-launch.ts` (electron-free,
+ * unit-tested by `test_pty.ts`).
  *
  * ponytail: one shared session per app run (not per-tab). Per-tab sessions
  * would need a session map keyed by id — add when multi-terminal matters.
@@ -31,16 +35,13 @@ export function spawnTerminal(cwd: string): { ok: boolean; error?: string } {
 			}
 			pty = null;
 		}
-		const shell =
-			process.platform === "win32"
-				? process.env.ComSpec || "cmd.exe"
-				: process.env.SHELL || "/bin/bash";
+		const { shell, env } = terminalLaunch();
 		pty = spawn(shell, [], {
 			name: "xterm-256color",
 			cols: 90,
 			rows: 28,
 			cwd,
-			env: { ...process.env, TERM: "xterm-256color" },
+			env,
 		});
 		pty.onData((data) => send("pty:data", data));
 		pty.onExit(({ exitCode }) => {
