@@ -56,7 +56,7 @@ export function saveWorkingStyle(id: WorkingStyleId): void {
  * splay outward toward the baseline and a kicked-out left foot, so it reads
  * as π rather than 冂; the + sits as a top-right superscript. */
 const PI_PLUS_GRID = [
-	".#####..#..",
+	"#######.#..",
 	".##.##.###.",
 	".##.##..#..",
 	".##.##.....",
