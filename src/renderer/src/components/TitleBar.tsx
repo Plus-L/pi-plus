@@ -6,10 +6,9 @@ import {
 	PanelLeftOpen,
 	PanelRightClose,
 	PanelRightOpen,
-	GitBranch,
-	ChevronDown,
 } from "lucide-react";
 import { OpenMenu } from "./OpenMenu";
+import { GitActionsControl } from "./GitActionsControl";
 
 interface Props {
 	cwd: string;
@@ -59,14 +58,7 @@ export function TitleBar({
 
 			{/* Right cluster: git / open / panel toggle + window controls */}
 			<div className="flex items-center gap-0.5 [-webkit-app-region:no-drag]">
-				<button
-					className="flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-mono text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
-					title="Git actions"
-				>
-					<GitBranch size={13} />
-					<span className="hidden sm:inline">main</span>
-					<ChevronDown size={11} className="text-ink-600" />
-				</button>
+				<GitActionsControl />
 				<OpenMenu cwd={cwd} />
 				<button
 					onClick={onToggleRight}

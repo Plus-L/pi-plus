@@ -105,6 +105,13 @@ export function FilesSurface(): React.JSX.Element {
 		void refresh();
 	}, [refresh]);
 
+	// Header git actions (commit etc.) notify via this event to stay in sync.
+	useEffect(() => {
+		const h = () => void fetchGit();
+		window.addEventListener("pi-plus:git-changed", h);
+		return () => window.removeEventListener("pi-plus:git-changed", h);
+	}, [fetchGit]);
+
 	async function toggleDir(node: TreeNode): Promise<void> {
 		if (expanded.has(node.path)) {
 			const next = new Set(expanded);
