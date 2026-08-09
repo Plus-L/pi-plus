@@ -32,6 +32,21 @@ const api = {
 	selectDirectory: () => ipcRenderer.invoke("pi:selectDirectory"),
 	getCommands: () => ipcRenderer.invoke("pi:getCommands"),
 	reload: () => ipcRenderer.invoke("pi:reload"),
+	// --- Right-panel surfaces ---
+	ptySpawn: (cwd: string) => ipcRenderer.invoke("pty:spawn", cwd),
+	ptyInput: (data: string) => ipcRenderer.send("pty:input", data),
+	ptyResize: (cols: number, rows: number) =>
+		ipcRenderer.send("pty:resize", cols, rows),
+	ptyKill: () => ipcRenderer.send("pty:kill"),
+	fsListDir: (p: string) => ipcRenderer.invoke("fs:listDir", p),
+	fsReadFile: (p: string) => ipcRenderer.invoke("fs:readFile", p),
+	fsWriteFile: (p: string, content: string) =>
+		ipcRenderer.invoke("fs:writeFile", p, content),
+	gitStatus: () => ipcRenderer.invoke("git:status"),
+	gitDiffFile: (p: string) => ipcRenderer.invoke("git:diffFile", p),
+	browserCapture: (wcId: number) => ipcRenderer.invoke("browser:capture", wcId),
+	browserDevtools: (wcId: number) =>
+		ipcRenderer.invoke("browser:devtools", wcId),
 	// Frameless-window controls (fire-and-forget).
 	minimizeWindow: () => ipcRenderer.send("win:minimize"),
 	toggleMaximizeWindow: () => ipcRenderer.send("win:toggleMaximize"),
@@ -41,6 +56,22 @@ const api = {
 			listener(event);
 		ipcRenderer.on("pi:event", handler);
 		return () => ipcRenderer.removeListener("pi:event", handler);
+	},
+	// PTY streaming events.
+	ptyData: (listener: (data: string) => void) => {
+		const h = (_e: unknown, data: string) => listener(data);
+		ipcRenderer.on("pty:data", h);
+		return () => ipcRenderer.removeListener("pty:data", h);
+	},
+	ptyStarted: (listener: () => void) => {
+		const h = () => listener();
+		ipcRenderer.on("pty:started", h);
+		return () => ipcRenderer.removeListener("pty:started", h);
+	},
+	ptyExit: (listener: (code: number) => void) => {
+		const h = (_e: unknown, code: number) => listener(code);
+		ipcRenderer.on("pty:exit", h);
+		return () => ipcRenderer.removeListener("pty:exit", h);
 	},
 };
 

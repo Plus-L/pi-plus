@@ -277,6 +277,62 @@ body {
 	background: transparent;
 }
 
+/* Syntax highlighting — themed .hljs tokens (highlight.js). Uses CSS vars
+   so token colors adapt to every data-theme; shared by the Files editor and
+   rehype-highlight'd markdown code blocks. */
+.hljs {
+	color: var(--ink-300);
+	background: transparent;
+}
+.hljs-comment,
+.hljs-quote {
+	color: var(--ink-500);
+	font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-type,
+.hljs-addition {
+	color: color-mix(in srgb, var(--accent-400) 82%, var(--ink-100));
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-meta,
+.hljs-attr {
+	color: color-mix(in srgb, var(--warn-400) 78%, var(--ink-200));
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link {
+	color: var(--info-400);
+}
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class {
+	color: color-mix(in srgb, var(--accent-300) 78%, var(--ink-100));
+}
+.hljs-variable,
+.hljs-template-variable,
+.hljs-params,
+.hljs-deletion {
+	color: var(--err-300);
+}
+.hljs-built_in,
+.hljs-function,
+.hljs-class {
+	color: var(--info-400);
+}
+.hljs-emphasis {
+	font-style: italic;
+}
+.hljs-strong {
+	font-weight: 600;
+}
+
 /* Working indicator — pixel π+ rainbow wave. `--wave` advances 0→360
    linearly, so the per-pixel hsl hue (var(--wave) + column*step) sweeps
    left→right and wraps seamlessly, like keyboard wave lighting. The global

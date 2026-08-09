@@ -14,6 +14,8 @@ import {
 import { useEscapeClose } from "./useEscapeClose";
 import { THEMES, type ThemeId } from "../themes";
 import { WORKING_STYLES, type WorkingStyleId } from "./WorkingIndicator";
+import type { ModelInfo } from "./ModelPicker";
+import { t, LANGS, type Lang } from "../i18n";
 
 interface Props {
 	onClose: () => void;
@@ -22,6 +24,13 @@ interface Props {
 	onThemeChange: (theme: ThemeId) => void;
 	workingStyle: WorkingStyleId;
 	onWorkingStyleChange: (style: WorkingStyleId) => void;
+	models: ModelInfo[];
+	currentModel: string;
+	onSelectModel: (compositeId: string) => void;
+	diffWrap: boolean;
+	onDiffWrapChange: (wrap: boolean) => void;
+	lang: Lang;
+	onLangChange: (lang: Lang) => void;
 }
 
 type SectionId =
@@ -44,42 +53,42 @@ const SECTIONS: {
 }[] = [
 	{
 		id: "general",
-		label: "General",
+		label: "general",
 		icon: <IconSettings size={14} />,
 		group: "App",
 		keywords: "basic startup cwd directory",
 	},
 	{
 		id: "appearance",
-		label: "Appearance",
+		label: "appearance",
 		icon: <IconPalette size={14} />,
 		group: "App",
 		keywords: "theme dark light density font",
 	},
 	{
 		id: "models",
-		label: "Models",
+		label: "models",
 		icon: <IconBrain size={14} />,
 		group: "App",
 		keywords: "llm model default compaction retry",
 	},
 	{
 		id: "providers",
-		label: "Providers",
+		label: "providers",
 		icon: <IconPlugConnected size={14} />,
 		group: "App",
 		keywords: "api key provider deepseek zai",
 	},
 	{
 		id: "source-control",
-		label: "Source Control",
+		label: "source-control",
 		icon: <IconGitBranch size={14} />,
 		group: "Workspace",
 		keywords: "git commit branch diff",
 	},
 	{
 		id: "connections",
-		label: "Connections",
+		label: "connections",
 		icon: <IconPlugConnected size={14} />,
 		group: "Workspace",
 		keywords: "ssh remote server",
@@ -93,14 +102,14 @@ const SECTIONS: {
 	},
 	{
 		id: "keybindings",
-		label: "Keybindings",
+		label: "keybindings",
 		icon: <IconKeyboard size={14} />,
 		group: "Workspace",
 		keywords: "shortcuts keys hotkeys",
 	},
 	{
 		id: "about",
-		label: "About",
+		label: "about",
 		icon: <IconInfoCircle size={14} />,
 		group: "Workspace",
 		keywords: "version info",
@@ -119,6 +128,13 @@ function SectionContent({
 	onThemeChange,
 	workingStyle,
 	onWorkingStyleChange,
+	models,
+	currentModel,
+	onSelectModel,
+	diffWrap,
+	onDiffWrapChange,
+	lang,
+	onLangChange,
 }: {
 	id: SectionId;
 	cwd: string;
@@ -126,6 +142,13 @@ function SectionContent({
 	onThemeChange: (theme: ThemeId) => void;
 	workingStyle: WorkingStyleId;
 	onWorkingStyleChange: (style: WorkingStyleId) => void;
+	models: ModelInfo[];
+	currentModel: string;
+	onSelectModel: (compositeId: string) => void;
+	diffWrap: boolean;
+	onDiffWrapChange: (wrap: boolean) => void;
+	lang: Lang;
+	onLangChange: (lang: Lang) => void;
 }): React.JSX.Element {
 	switch (id) {
 		case "appearance":
@@ -134,7 +157,7 @@ function SectionContent({
 					<div className={row}>
 						<div>
 							<div className={label}>Theme</div>
-							<div className={desc}>Color scheme for the app</div>
+							<div className={desc}>{t("theme_desc")}</div>
 						</div>
 						<select
 							value={theme}
@@ -150,10 +173,8 @@ function SectionContent({
 					</div>
 					<div className={row}>
 						<div>
-							<div className={label}>Message density</div>
-							<div className={desc}>
-								How much tool detail to show by default
-							</div>
+							<div className={label}>{t("message_density")}</div>
+							<div className={desc}>{t("message_density_desc")}</div>
 						</div>
 						<select className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none">
 							<option>Comfortable</option>
@@ -162,8 +183,8 @@ function SectionContent({
 					</div>
 					<div className={row}>
 						<div>
-							<div className={label}>Working indicator</div>
-							<div className={desc}>Animated status while the agent works</div>
+							<div className={label}>{t("working_indicator")}</div>
+							<div className={desc}>{t("working_indicator_desc")}</div>
 						</div>
 						<select
 							value={workingStyle}
@@ -181,10 +202,8 @@ function SectionContent({
 					</div>
 					<div className={row}>
 						<div>
-							<div className={label}>Show thinking blocks</div>
-							<div className={desc}>
-								Display the agent's reasoning as collapsible sections
-							</div>
+							<div className={label}>{t("show_thinking")}</div>
+							<div className={desc}>{t("show_thinking_desc")}</div>
 						</div>
 						<input
 							type="checkbox"
@@ -199,21 +218,38 @@ function SectionContent({
 				<div>
 					<div className={row}>
 						<div>
-							<div className={label}>Default model</div>
-							<div className={desc}>Used when starting a new session</div>
+							<div className={label}>{t("default_model")}</div>
+							<div className={desc}>{t("default_model_desc")}</div>
 						</div>
-						<select className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none">
-							<option>deepseek-v4-pro</option>
-							<option>deepseek-v4-flash</option>
-							<option>glm-5.2</option>
-						</select>
+						<div className="relative">
+							<select
+								value={currentModel}
+								onChange={(e) => onSelectModel(e.target.value)}
+								className="appearance-none rounded-md border border-ink-700 bg-ink-900 py-1 pr-7 pl-2 font-mono text-[12px] text-ink-200 outline-none hover:border-ink-600 max-w-[260px]"
+							>
+								{Array.from(new Set(models.map((m) => m.provider))).map(
+									(provider) => (
+										<optgroup key={provider} label={provider}>
+											{models
+												.filter((m) => m.provider === provider)
+												.map((m) => (
+													<option
+														key={`${m.provider}/${m.id}`}
+														value={`${m.provider}/${m.id}`}
+													>
+														{m.id}
+													</option>
+												))}
+										</optgroup>
+									),
+								)}
+							</select>
+						</div>
 					</div>
 					<div className={row}>
 						<div>
-							<div className={label}>Auto-compaction</div>
-							<div className={desc}>
-								Summarize old context when the window fills
-							</div>
+							<div className={label}>{t("auto_compaction")}</div>
+							<div className={desc}>{t("auto_compaction_desc")}</div>
 						</div>
 						<input
 							type="checkbox"
@@ -223,8 +259,8 @@ function SectionContent({
 					</div>
 					<div className={row}>
 						<div>
-							<div className={label}>Auto-retry</div>
-							<div className={desc}>Retry failed turns automatically</div>
+							<div className={label}>{t("auto_retry")}</div>
+							<div className={desc}>{t("auto_retry_desc")}</div>
 						</div>
 						<input
 							type="checkbox"
@@ -260,17 +296,17 @@ function SectionContent({
 				<div>
 					<div className={row}>
 						<div>
-							<div className={label}>Session storage</div>
-							<div className={desc}>JSONL files under ~/.pi/agent/sessions</div>
+							<div className={label}>{t("session_storage")}</div>
+							<div className={desc}>{t("session_storage_desc")}</div>
 						</div>
 						<button className="rounded-md border border-ink-700 px-2 py-1 text-[12px] text-ink-300 hover:bg-ink-700">
-							Open folder
+							{t("open_folder")}
 						</button>
 					</div>
 					<div className={row}>
 						<div>
-							<div className={label}>Auto-title sessions</div>
-							<div className={desc}>Generate a title from the first prompt</div>
+							<div className={label}>{t("auto_title")}</div>
+							<div className={desc}>{t("auto_title_desc")}</div>
 						</div>
 						<input
 							type="checkbox"
@@ -310,8 +346,8 @@ function SectionContent({
 				<div>
 					<div className={row}>
 						<div>
-							<div className={label}>Default branch</div>
-							<div className={desc}>Branches the agent creates work from</div>
+							<div className={label}>{t("default_branch")}</div>
+							<div className={desc}>{t("default_branch_desc")}</div>
 						</div>
 						<select className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none">
 							<option>main</option>
@@ -320,14 +356,24 @@ function SectionContent({
 					</div>
 					<div className={row}>
 						<div>
-							<div className={label}>Show diffs inline</div>
-							<div className={desc}>
-								Render file changes in the message stream
-							</div>
+							<div className={label}>{t("show_diffs_inline")}</div>
+							<div className={desc}>{t("show_diffs_inline_desc")}</div>
 						</div>
 						<input
 							type="checkbox"
 							defaultChecked
+							className="h-4 w-4 accent-accent-500"
+						/>
+					</div>
+					<div className={row}>
+						<div>
+							<div className={label}>{t("wrap_long_lines")}</div>
+							<div className={desc}>{t("wrap_long_lines_desc")}</div>
+						</div>
+						<input
+							type="checkbox"
+							checked={diffWrap}
+							onChange={(e) => onDiffWrapChange(e.target.checked)}
 							className="h-4 w-4 accent-accent-500"
 						/>
 					</div>
@@ -337,10 +383,12 @@ function SectionContent({
 			return (
 				<div className={row}>
 					<div>
-						<div className={label}>Remote connections</div>
-						<div className={desc}>SSH / remote agent servers</div>
+						<div className={label}>{t("remote_connections")}</div>
+						<div className={desc}>{t("remote_connections_desc")}</div>
 					</div>
-					<span className="text-[11px] text-ink-500">none configured</span>
+					<span className="text-[11px] text-ink-500">
+						{t("no_connections")}
+					</span>
 				</div>
 			);
 		case "about":
@@ -361,8 +409,25 @@ function SectionContent({
 				<div>
 					<div className={row}>
 						<div>
-							<div className={label}>Working directory</div>
-							<div className={desc}>Where the agent runs commands</div>
+							<div className={label}>{t("language")}</div>
+							<div className={desc}>{t("language_desc")}</div>
+						</div>
+						<select
+							value={lang}
+							onChange={(e) => onLangChange(e.target.value as Lang)}
+							className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none"
+						>
+							{LANGS.map((l) => (
+								<option key={l.id} value={l.id}>
+									{l.label}
+								</option>
+							))}
+						</select>
+					</div>
+					<div className={row}>
+						<div>
+							<div className={label}>{t("working_directory")}</div>
+							<div className={desc}>{t("working_directory_desc")}</div>
 						</div>
 						<span className="max-w-[260px] truncate font-mono text-[12px] text-ink-400">
 							{cwd}
@@ -370,8 +435,8 @@ function SectionContent({
 					</div>
 					<div className={row}>
 						<div>
-							<div className={label}>Launch on startup</div>
-							<div className={desc}>Start the pi engine when the app opens</div>
+							<div className={label}>{t("launch_on_startup")}</div>
+							<div className={desc}>{t("launch_on_startup_desc")}</div>
 						</div>
 						<input
 							type="checkbox"
@@ -396,6 +461,13 @@ export function SettingsOverlay({
 	onThemeChange,
 	workingStyle,
 	onWorkingStyleChange,
+	models,
+	currentModel,
+	onSelectModel,
+	diffWrap,
+	onDiffWrapChange,
+	lang,
+	onLangChange,
 }: Props): React.JSX.Element {
 	const [active, setActive] = useState<SectionId>("general");
 	const [query, setQuery] = useState("");
@@ -421,7 +493,7 @@ export function SettingsOverlay({
 				<aside className="flex w-56 shrink-0 flex-col border-r border-ink-700 bg-ink-950">
 					<div className="flex items-center justify-between px-4 py-3">
 						<span className="text-[13px] font-medium text-ink-200">
-							Settings
+							{t("settings")}
 						</span>
 						<button
 							onClick={onClose}
@@ -437,7 +509,7 @@ export function SettingsOverlay({
 							<input
 								value={query}
 								onChange={(e) => setQuery(e.target.value)}
-								placeholder="Search settings…"
+								placeholder={t("search_settings")}
 								className="w-full bg-transparent text-[12px] text-ink-200 outline-none placeholder:text-ink-600"
 							/>
 						</div>
@@ -468,7 +540,7 @@ export function SettingsOverlay({
 											>
 												{s.icon}
 											</span>
-											{s.label}
+											{t(s.label)}
 										</button>
 									))}
 								</div>
@@ -476,7 +548,7 @@ export function SettingsOverlay({
 						})}
 						{visible.length === 0 && (
 							<div className="px-2 pt-4 text-[12px] text-ink-600">
-								No results for “{query}”
+								{t("no_results")} “{query}”
 							</div>
 						)}
 					</div>
@@ -486,11 +558,11 @@ export function SettingsOverlay({
 				<div className="flex-1 overflow-y-auto">
 					<div className="flex items-center justify-between px-6 pt-4 pb-2">
 						<h2 className="text-[15px] font-medium text-ink-100">
-							{activeSection.label}
+							{t(activeSection.label)}
 						</h2>
 						{active === "general" && (
 							<button className="flex items-center gap-1 text-[11px] text-ink-500 transition-colors hover:text-ink-200">
-								<IconArchive size={11} /> Restore defaults
+								<IconArchive size={11} /> {t("restore_defaults")}
 							</button>
 						)}
 					</div>
@@ -501,6 +573,13 @@ export function SettingsOverlay({
 						onThemeChange={onThemeChange}
 						workingStyle={workingStyle}
 						onWorkingStyleChange={onWorkingStyleChange}
+						models={models}
+						currentModel={currentModel}
+						onSelectModel={onSelectModel}
+						diffWrap={diffWrap}
+						onDiffWrapChange={onDiffWrapChange}
+						lang={lang}
+						onLangChange={onLangChange}
 					/>
 				</div>
 			</div>

@@ -9,6 +9,7 @@ dist/
 .playwright-mcp/
 .workbuddy/
 .pi/
+.pi-glla/
 
 # build artifacts + throwaway captures
 *.tsbuildinfo

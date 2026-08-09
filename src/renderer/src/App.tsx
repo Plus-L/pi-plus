@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconArrowDown, IconX } from "@tabler/icons-react";
-import { SessionSidebar, type SessionInfo } from "./components/SessionSidebar";
-import { SessionTabs, type SessionTabItem } from "./components/SessionTabs";
+import {
+	SessionSidebarMemo,
+	type SessionInfo,
+} from "./components/SessionSidebar";
+import { SessionTabsMemo, type SessionTabItem } from "./components/SessionTabs";
 import { TitleBar } from "./components/TitleBar";
-import { MessageRow } from "./components/MessageRow";
-import { ToolCard } from "./components/ToolCard";
+import { MessageRowMemo } from "./components/MessageRow";
+import { ToolCardMemo } from "./components/ToolCard";
 import { Composer } from "./components/Composer";
 import {
 	RightPanel,
-	type RightPanelData,
 	type SurfaceKind,
 	type RightTab,
 } from "./components/RightPanel";
@@ -21,7 +23,6 @@ import {
 	applyTranscriptEvent,
 	appendUserMessage,
 	buildTranscriptFromMessages,
-	cloneTranscript,
 	confirmPendingUser,
 	createTranscriptState,
 	groupBlocks,
@@ -36,6 +37,7 @@ import {
 	type WorkingStyleId,
 } from "./components/WorkingIndicator";
 import { InitializingIndicator } from "./components/InitializingIndicator";
+import { setLang, type Lang } from "./i18n";
 
 const CWD_KEY = "pi-plus:cwd";
 const RECENT_KEY = "pi-plus:recent";
@@ -100,6 +102,16 @@ export default function App(): React.JSX.Element {
 	const [theme, setTheme] = useState<ThemeId>(loadTheme);
 	const [workingStyle, setWorkingStyle] =
 		useState<WorkingStyleId>(loadWorkingStyle);
+	const [diffWrap, setDiffWrap] = useState(
+		() => localStorage.getItem("pi-plus:diff-wrap") === "true",
+	);
+	const [lang, setLangState] = useState<Lang>(
+		() => (localStorage.getItem("pi-plus:lang") as Lang) || "en",
+	);
+	useEffect(() => {
+		setLang(lang);
+		localStorage.setItem("pi-plus:lang", lang);
+	}, [lang]);
 	const [cwd, setCwd] = useState(loadCwd);
 	const [recentDirs, setRecentDirs] = useState<string[]>(loadRecent);
 	const [engineStatus, setEngineStatus] = useState<EngineStatus>("idle");
@@ -335,6 +347,11 @@ export default function App(): React.JSX.Element {
 		saveWorkingStyle(workingStyle);
 	}, [workingStyle]);
 
+	// Persist diff wrap preference.
+	useEffect(() => {
+		localStorage.setItem("pi-plus:diff-wrap", String(diffWrap));
+	}, [diffWrap]);
+
 	// App-level keyboard shortcuts (mirror pi TUI app commands). Registered
 	// once; reads latest values via refs so handlers stay fresh. Ignored while
 	// the user is typing in the composer (a focused textarea still gets combos
@@ -381,18 +398,20 @@ export default function App(): React.JSX.Element {
 				const id = activeTabIdRef.current;
 				return prev.map((t) => {
 					if (t.id !== id) return t;
-					const next = cloneTranscript(t.transcript);
 					// The user's prompt was already rendered optimistically on send; the
 					// engine echoes it back via message_start. Confirm the pending block
 					// instead of pushing a duplicate.
 					const isUserStart =
 						event.type === "message_start" &&
 						(event.message as { role?: string })?.role === "user";
-					if (isUserStart && confirmPendingUser(next)) {
-						return { ...t, transcript: next };
+					if (isUserStart) {
+						const confirmed = confirmPendingUser(t.transcript);
+						if (confirmed) return { ...t, transcript: confirmed };
 					}
-					applyTranscriptEvent(next, event);
-					return { ...t, transcript: next };
+					return {
+						...t,
+						transcript: applyTranscriptEvent(t.transcript, event),
+					};
 				});
 			});
 			if (event.type === "agent_start") setRunning(true);
@@ -495,6 +514,15 @@ export default function App(): React.JSX.Element {
 		);
 		if (id) patchTab(id, { initializing: true });
 		try {
+			// Cross-project: if this session lives in a different working directory
+			// than the engine, re-spawn in that cwd first. switchSession only swaps
+			// the conversation file, not the working dir — the Composer's PROJECT
+			// and the right-panel Files/Diff/Terminal roots would stay on the old
+			// project otherwise. startEngine handles re-rooting FS/Git/Terminal
+			// and sets `cwd` state so the whole GUI follows the session.
+			if (session?.cwd && session.cwd !== cwd) {
+				await startEngine(session.cwd);
+			}
 			await window.pi.switchSession(sessionPath);
 			// Rebuild historical transcript from stored messages.
 			let built: TranscriptState;
@@ -546,8 +574,7 @@ export default function App(): React.JSX.Element {
 		// Optimistic: render the user's prompt instantly (before the engine
 		// echoes it back over IPC) so the right column updates with no lag. The
 		// block is marked pending and confirmed when message_start arrives.
-		const next = cloneTranscript(transcript);
-		appendUserMessage(next, text);
+		const next = appendUserMessage(transcript, text);
 		patchTab(id, {
 			input: "",
 			transcript: next,
@@ -581,6 +608,20 @@ export default function App(): React.JSX.Element {
 		patchTab(activeTab.id, { input: value });
 	}
 
+	// Agent status for the Agents surface. Memoized so RightPanel (memoized)
+	// doesn't re-render on every transcript token during streaming - only when
+	// one of these discrete values actually changes.
+	const agentStatus = useMemo(
+		() => ({
+			engineStatus,
+			running,
+			model,
+			thinkingLevel,
+			contextPercent: contextUsage,
+		}),
+		[engineStatus, running, model, thinkingLevel, contextUsage],
+	);
+
 	function handleSetModel(compositeId: string): void {
 		const slash = compositeId.indexOf("/");
 		if (slash <= 0 || slash === compositeId.length - 1) return;
@@ -600,35 +641,13 @@ export default function App(): React.JSX.Element {
 	}
 
 	// ------------------------------------------------------------------
-	// Right panel (data derived from active tab's transcript)
+	// Right panel: surfaces fetch their own data (pty/fs/git via window.pi);
+	// only tab bookkeeping lives here.
 	// ------------------------------------------------------------------
 
-	const rightData = useMemo<RightPanelData>(() => {
-		const files = new Set<string>();
-		const diffs = new Map<string, string>();
-		const terminalLines: { prompt?: string; text: string }[] = [];
-
-		for (const b of transcript.blocks) {
-			if (b.kind !== "tool") continue;
-			const path = argsPath(b.args);
-			if ((b.toolName === "edit" || b.toolName === "write") && path) {
-				files.add(path);
-				const out = resultText(b.output);
-				if (out && !diffs.has(path)) diffs.set(path, out);
-			}
-			if (b.toolName === "bash" || b.toolName === "pwsh") {
-				const cmd = argsCommand(b.args);
-				if (cmd) terminalLines.push({ prompt: "❯", text: cmd });
-				const out = resultText(b.output);
-				if (out)
-					out.split("\n").forEach((l) => terminalLines.push({ text: l }));
-			}
-		}
-
-		return { files: Array.from(files), diffs, terminalLines };
-	}, [transcript.blocks]);
-
-	function openDiff(path: string): void {
+	// Stable so the memoized MessageRow/ToolCard comparators can skip re-render
+	// during streaming (an inline openDiff would defeat the memo every token).
+	const openDiff = useCallback((path: string) => {
 		const id = `diff:${path}`;
 		setRightTabs((prev) =>
 			prev.some((t) => t.id === id)
@@ -637,22 +656,25 @@ export default function App(): React.JSX.Element {
 		);
 		setActiveRightTab(id);
 		setRightCollapsed(false);
-	}
+	}, []);
 
-	function closeRightTab(id: string): void {
-		setRightTabs((prev) => {
-			const next = prev.filter((t) => t.id !== id);
-			if (activeRightTab === id) setActiveRightTab(next[0]?.id ?? null);
-			return next;
-		});
-	}
+	const closeRightTab = useCallback(
+		(id: string) => {
+			setRightTabs((prev) => {
+				const next = prev.filter((t) => t.id !== id);
+				if (activeRightTab === id) setActiveRightTab(next[0]?.id ?? null);
+				return next;
+			});
+		},
+		[activeRightTab],
+	);
 
-	function addRightSurface(kind: SurfaceKind): void {
+	const addRightSurface = useCallback((kind: SurfaceKind) => {
 		const id = `${kind}:${Date.now()}`;
 		setRightTabs((prev) => [...prev, { id, kind }]);
 		setActiveRightTab(id);
 		setRightCollapsed(false);
-	}
+	}, []);
 
 	// ------------------------------------------------------------------
 	// Render
@@ -695,7 +717,7 @@ export default function App(): React.JSX.Element {
 					maxWidth={380}
 					railLabel="Sessions"
 				>
-					<SessionSidebar
+					<SessionSidebarMemo
 						activeId={currentSession ?? ""}
 						onSelect={(p) => void handleSwitchSession(p)}
 						onNewSession={() => void handleNewSession()}
@@ -708,7 +730,7 @@ export default function App(): React.JSX.Element {
 				{/* Center: session tabs + header + message stream */}
 				<main className="relative flex min-w-0 flex-1 flex-col">
 					{/* Center multi-session tab strip */}
-					<SessionTabs
+					<SessionTabsMemo
 						tabs={tabItems}
 						activeId={activeTabId}
 						onActivate={(id) => {
@@ -754,13 +776,13 @@ export default function App(): React.JSX.Element {
 								<div className="mx-auto max-w-[760px] px-4 py-6">
 									{groups.map((g, i) =>
 										g.kind === "message" ? (
-											<MessageRow
+											<MessageRowMemo
 												key={`m-${i}`}
 												group={g}
 												onOpenDiff={openDiff}
 											/>
 										) : (
-											<ToolCard
+											<ToolCardMemo
 												key={`t-${i}`}
 												tool={g.tool}
 												onOpenDiff={openDiff}
@@ -889,7 +911,7 @@ export default function App(): React.JSX.Element {
 					onToggle={() => setRightCollapsed((v) => !v)}
 					defaultWidth={360}
 					minWidth={280}
-					maxWidth={520}
+					maxWidth={1040}
 					railLabel="Panel"
 				>
 					<RightPanel
@@ -898,7 +920,8 @@ export default function App(): React.JSX.Element {
 						onActivate={setActiveRightTab}
 						onClose={closeRightTab}
 						onAddSurface={addRightSurface}
-						data={rightData}
+						status={agentStatus}
+						diffWrap={diffWrap}
 					/>
 				</ResizablePanel>
 			</div>
@@ -939,18 +962,17 @@ export default function App(): React.JSX.Element {
 					onThemeChange={setTheme}
 					workingStyle={workingStyle}
 					onWorkingStyleChange={setWorkingStyle}
+					models={models}
+					currentModel={model}
+					onSelectModel={handleSetModel}
+					diffWrap={diffWrap}
+					onDiffWrapChange={setDiffWrap}
+					lang={lang}
+					onLangChange={setLangState}
 				/>
 			)}
 		</div>
 	);
-}
-
-/** Extract a path from tool args (file ops). */
-function argsPath(args: unknown): string | null {
-	if (!args || typeof args !== "object") return null;
-	const a = args as Record<string, unknown>;
-	const path = a.path ?? a.file ?? a.filename ?? a.source;
-	return typeof path === "string" ? path : null;
 }
 
 /** Last path segment (Windows \\ or Unix / aware); roots and "~" stay as-is. */
@@ -967,28 +989,4 @@ function modelShort(composite: string): string {
 	const slash = composite.indexOf("/");
 	if (slash <= 0) return composite;
 	return `${composite.slice(slash + 1)} (${composite.slice(0, slash)})`;
-}
-
-/** Extract a command from tool args (bash). */
-function argsCommand(args: unknown): string | null {
-	if (!args || typeof args !== "object") return null;
-	const a = args as Record<string, unknown>;
-	const command = a.command ?? a.cmd;
-	return typeof command === "string" ? command : null;
-}
-
-/** Extract human text from a tool result. */
-function resultText(value: unknown): string {
-	if (typeof value === "string") return value;
-	if (Array.isArray(value)) {
-		return value
-			.filter((b) => b && typeof b === "object" && "text" in b)
-			.map((b) => String((b as { text: unknown }).text))
-			.join("\n");
-	}
-	if (value && typeof value === "object") {
-		const content = (value as { content?: unknown }).content;
-		if (content !== undefined) return resultText(content);
-	}
-	return "";
 }

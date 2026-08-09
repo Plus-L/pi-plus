@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { ToolCard } from "./ToolCard";
@@ -112,3 +113,18 @@ export function MessageRow({ group, onOpenDiff }: Props): React.JSX.Element {
 		</motion.div>
 	);
 }
+
+// Skip re-render unless the underlying message block or its tool blocks changed
+// identity (during streaming only the streaming block gets a new reference, so
+// unchanged history rows skip the expensive ReactMarkdown re-render entirely).
+function messageRowEqual(prev: Props, next: Props): boolean {
+	if (prev.onOpenDiff !== next.onOpenDiff) return false;
+	if (prev.group.message !== next.group.message) return false;
+	const a = prev.group.tools;
+	const b = next.group.tools;
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+	return true;
+}
+
+export const MessageRowMemo = memo(MessageRow, messageRowEqual);

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
 	IconPlus,
 	IconSearch,
@@ -225,3 +225,13 @@ export function SessionSidebar({
 		</aside>
 	);
 }
+
+// Skip re-render during streaming unless the session list or active selection
+// changed. The callbacks are recreated each App render but only re-read state
+// (sessions/cwd/engineReady/tabs) that changes in lockstep with `sessions` /
+// `activeId`, so ignoring them here is safe and keeps the rail cheap per token.
+function sidebarEqual(prev: Props, next: Props): boolean {
+	return prev.sessions === next.sessions && prev.activeId === next.activeId;
+}
+
+export const SessionSidebarMemo = memo(SessionSidebar, sidebarEqual);
