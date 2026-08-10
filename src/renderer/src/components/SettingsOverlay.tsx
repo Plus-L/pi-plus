@@ -14,7 +14,11 @@ import {
 import { motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
 import { THEMES, type ThemeId } from "../themes";
-import { WORKING_STYLES, type WorkingStyleId } from "./WorkingIndicator";
+import {
+	WORKING_STYLES,
+	WorkingIndicator,
+	type WorkingStyleId,
+} from "./WorkingIndicator";
 import type { ModelInfo } from "./ModelPicker";
 import { t, LANGS, type Lang } from "../i18n";
 
@@ -187,19 +191,25 @@ function SectionContent({
 							<div className={label}>{t("working_indicator")}</div>
 							<div className={desc}>{t("working_indicator_desc")}</div>
 						</div>
-						<select
-							value={workingStyle}
-							onChange={(e) =>
-								onWorkingStyleChange(e.target.value as WorkingStyleId)
-							}
-							className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none"
-						>
-							{WORKING_STYLES.map((w) => (
-								<option key={w.id} value={w.id} title={w.desc}>
-									{w.label}
-								</option>
-							))}
-						</select>
+						<div className="flex items-center gap-3">
+							{/* Live preview: the real indicator, animating in its actual style */}
+							<div className="flex h-6 w-24 items-center justify-center rounded-md border border-ink-700 bg-ink-950">
+								<WorkingIndicator style={workingStyle} />
+							</div>
+							<select
+								value={workingStyle}
+								onChange={(e) =>
+									onWorkingStyleChange(e.target.value as WorkingStyleId)
+								}
+								className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none"
+							>
+								{WORKING_STYLES.map((w) => (
+									<option key={w.id} value={w.id} title={w.desc}>
+										{w.label}
+									</option>
+								))}
+							</select>
+						</div>
 					</div>
 					<div className={row}>
 						<div>
@@ -395,8 +405,13 @@ function SectionContent({
 		case "about":
 			return (
 				<div className="px-4 py-6 text-center">
-					<div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-ink-700 bg-ink-850 text-[20px] font-medium text-ink-100">
-						π
+					<div className="mx-auto mb-3 h-11 w-11">
+						<img
+							src="/icon.svg"
+							alt=""
+							aria-hidden
+							className="h-11 w-11 select-none"
+						/>
 					</div>
 					<div className="text-[14px] font-medium text-ink-100">pi Desk</div>
 					<div className="mt-1 font-mono text-[11px] text-ink-500">v0.2.0</div>

@@ -37,9 +37,12 @@ export function HomePage({ engineReady, children }: Props): React.JSX.Element {
 			<div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10">
 				{/* Hero: brand mark + tight display type */}
 				<motion.div className="text-center" {...enter(0)}>
-					<div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-xl border border-ink-700 bg-ink-850/80 text-[22px] font-medium text-ink-100 shadow-[0_1px_0_rgba(255,255,255,0.05)_inset]">
-						π
-					</div>
+					<img
+						src="/icon.svg"
+						alt=""
+						aria-hidden
+						className="mx-auto mb-5 h-12 w-12 select-none"
+					/>
 					<h1 className="text-[38px] font-semibold leading-[1.15] tracking-[-0.03em] text-ink-100">
 						{/* Art-word mix: mono "Let's" (typewriter feel) + bold gradient "pi!" */}
 						<span className="font-mono font-medium text-ink-300">

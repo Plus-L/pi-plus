@@ -50,9 +50,9 @@ export function setGitRoot(cwd: string | null): void {
 /** Probe cache for editor/gh CLI availability (30s TTL). */
 const probeCache = new Map<string, { ok: boolean; at: number }>();
 
-function runGit(args: string[]): Promise<
-	{ ok: true; stdout: string } | { ok: false; error: string }
-> {
+function runGit(
+	args: string[],
+): Promise<{ ok: true; stdout: string } | { ok: false; error: string }> {
 	return new Promise((res) => {
 		if (!root) return res({ ok: false as const, error: "No project loaded" });
 		execFile(
@@ -236,8 +236,7 @@ export function registerGitIpc(getClient: () => RpcClient | null): void {
 
 	ipcMain.handle("git:commitMessage", async () => {
 		const client = getClient();
-		if (!client)
-			return { ok: false as const, error: "Engine not connected" };
+		if (!client) return { ok: false as const, error: "Engine not connected" };
 		const staged = await runGit(["diff", "--cached"]);
 		let diff = staged.ok ? staged.stdout : "";
 		if (!diff.trim()) {
@@ -283,7 +282,10 @@ export function registerGitIpc(getClient: () => RpcClient | null): void {
 				{ cwd: root, timeout: 60_000, maxBuffer: 4 * 1024 * 1024 },
 				(err, stdout) => {
 					if (err)
-						return res({ ok: false as const, error: err.message || String(err) });
+						return res({
+							ok: false as const,
+							error: err.message || String(err),
+						});
 					const url = stdout
 						.trim()
 						.split("\n")
@@ -299,8 +301,7 @@ export function registerGitIpc(getClient: () => RpcClient | null): void {
 		"shell:probe",
 		(_e, cmd: string) =>
 			new Promise<{ ok: boolean }>((res) => {
-				if (!["code", "cursor", "gh"].includes(cmd))
-					return res({ ok: false });
+				if (!["code", "cursor", "gh"].includes(cmd)) return res({ ok: false });
 				const cached = probeCache.get(cmd);
 				if (cached && Date.now() - cached.at < 30_000)
 					return res({ ok: cached.ok });
@@ -326,9 +327,14 @@ export function registerGitIpc(getClient: () => RpcClient | null): void {
 			new Promise<{ ok: boolean; error?: string }>((res) => {
 				if (!["code", "cursor"].includes(editor))
 					return res({ ok: false, error: "Unknown editor" });
-				execFile(editor, [cwd], { shell: process.platform === "win32" }, (err) => {
-					res(err ? { ok: false, error: err.message } : { ok: true });
-				});
+				execFile(
+					editor,
+					[cwd],
+					{ shell: process.platform === "win32" },
+					(err) => {
+						res(err ? { ok: false, error: err.message } : { ok: true });
+					},
+				);
 			}),
 	);
 }

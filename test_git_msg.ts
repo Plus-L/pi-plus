@@ -26,11 +26,19 @@ function run(): void {
 	const deltas = [
 		{
 			type: "message_update",
-			assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "fix: " },
+			assistantMessageEvent: {
+				type: "text_delta",
+				contentIndex: 0,
+				delta: "fix: ",
+			},
 		},
 		{
 			type: "message_update",
-			assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "typo" },
+			assistantMessageEvent: {
+				type: "text_delta",
+				contentIndex: 0,
+				delta: "typo",
+			},
 		},
 	];
 	assert.equal(extractAssistantText(deltas as never), "fix: typo");

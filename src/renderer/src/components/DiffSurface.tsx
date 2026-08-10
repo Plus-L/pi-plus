@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {
 	IconCopy,
 	IconCheck,
@@ -206,15 +213,23 @@ function SplitHalf({
 	row,
 	side,
 	ws,
+	fill = true,
 }: {
 	row: ContentRow | null;
 	side: "old" | "new";
 	ws: string;
+	/** true: half of a pair row (50% width); false: full-width row inside a pane */
+	fill?: boolean;
 }): React.JSX.Element {
+	// In a pane (no-wrap split) the row sizes to its content so the pane can
+	// scroll horizontally; in a pair it fills exactly half the row width.
+	const root = fill
+		? "flex flex-1 items-stretch"
+		: "flex w-max min-w-full items-stretch";
 	// Empty placeholder for unpaired lines
 	if (!row) {
 		return (
-			<div className="flex flex-1 items-stretch bg-ink-900/30">
+			<div className={`${root} bg-ink-900/30`}>
 				<span className="flex w-[1.5ch] shrink-0 items-center justify-center font-mono text-[11px] text-ink-800 select-none">
 					{" "}
 				</span>
@@ -225,7 +240,7 @@ function SplitHalf({
 	}
 	if (row.kind === "ctx") {
 		return (
-			<div className="flex flex-1 items-stretch">
+			<div className={`${root}`}>
 				<span className="flex w-[1.5ch] shrink-0 items-center justify-center font-mono text-[11px] text-ink-800 select-none">
 					{" "}
 				</span>
@@ -240,7 +255,7 @@ function SplitHalf({
 	}
 	const k = row.kind; // "del" on left, "add" on right
 	return (
-		<div className={`flex flex-1 items-stretch ${ROW_BG[k]}`}>
+		<div className={`${root} ${ROW_BG[k]}`}>
 			<span
 				className={`flex w-[1.5ch] shrink-0 items-center justify-center font-mono text-[11px] ${SIGN_CLS[k]} select-none`}
 			>
@@ -310,6 +325,22 @@ function FileDiff({
 		() => (split && rows.length ? toSplitPairs(rows) : []),
 		[rows, split],
 	);
+
+	// Pinned per-pane scrollbars (split + no-wrap): pane content is clipped
+	// (overflow-hidden) and each track in the strip below mirrors its
+	// scrollLeft into its pane. Track width = pane content width, re-measured
+	// whenever the diff changes — the only thing that changes it (pane width
+	// only matters when there is no overflow, i.e. no scrollbar at all).
+	const leftRef = useRef<HTMLDivElement | null>(null);
+	const rightRef = useRef<HTMLDivElement | null>(null);
+	const leftTrackRef = useRef<HTMLDivElement | null>(null);
+	const rightTrackRef = useRef<HTMLDivElement | null>(null);
+	const [leftW, setLeftW] = useState(0);
+	const [rightW, setRightW] = useState(0);
+	useLayoutEffect(() => {
+		setLeftW(leftRef.current?.scrollWidth ?? 0);
+		setRightW(rightRef.current?.scrollWidth ?? 0);
+	}, [splitPairs, wrap]);
 	const tooLarge = (diff?.length ?? 0) > 2 * 1024 * 1024;
 
 	return (
@@ -396,12 +427,11 @@ function FileDiff({
 					{diff}
 				</pre>
 			) : split ? (
-				<div className="min-h-0 flex-1 overflow-auto py-1 font-mono text-[12px] leading-relaxed">
-					{(() => {
-						const ws = wrap
-							? "whitespace-pre-wrap break-words"
-							: "whitespace-pre";
-						return splitPairs.map((p, i) =>
+				wrap ? (
+					<div className="min-h-0 flex-1 overflow-auto py-1 font-mono text-[12px] leading-relaxed">
+						{/* Wrap mode: per-pair rows, both halves stretched to the pair
+						   height so wrapped lines stay vertically aligned. */}
+						{splitPairs.map((p, i) =>
 							p.kind === "full" ? (
 								<Row key={i} row={p.row} wrap={wrap} />
 							) : (
@@ -409,14 +439,114 @@ function FileDiff({
 									key={i}
 									className="flex items-stretch border-b border-ink-900/30"
 								>
-									<SplitHalf row={p.left} side="old" ws={ws} />
+									<SplitHalf
+										row={p.left}
+										side="old"
+										ws="whitespace-pre-wrap break-words"
+									/>
 									<div className="w-px shrink-0 bg-ink-800/50" />
-									<SplitHalf row={p.right} side="new" ws={ws} />
+									<SplitHalf
+										row={p.right}
+										side="new"
+										ws="whitespace-pre-wrap break-words"
+									/>
 								</div>
 							),
-						);
-					})()}
-				</div>
+						)}
+					</div>
+				) : (
+					// No-wrap split: two panes with per-pane horizontal scrollbars
+					// pinned to the frame's bottom edge (always visible while
+					// scrolling). Pane content is clipped and follows its track;
+					// vertical scroll stays shared so rows stay aligned. Hunk
+					// headers render in both panes (full-width rows, identical on
+					// each side).
+					<div className="flex min-h-0 flex-1 flex-col font-mono text-[12px] leading-relaxed">
+						<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1">
+							<div className="flex items-stretch">
+								<div ref={leftRef} className="min-w-0 flex-1 overflow-hidden">
+									{splitPairs.map((p, i) =>
+										p.kind === "full" ? (
+											<Row key={i} row={p.row} wrap={false} />
+										) : (
+											<SplitHalf
+												key={i}
+												row={p.left}
+												side="old"
+												ws="whitespace-pre"
+												fill={false}
+											/>
+										),
+									)}
+								</div>
+								<div className="w-px shrink-0 bg-ink-800/50" />
+								<div ref={rightRef} className="min-w-0 flex-1 overflow-hidden">
+									{splitPairs.map((p, i) =>
+										p.kind === "full" ? (
+											<Row key={i} row={p.row} wrap={false} />
+										) : (
+											<SplitHalf
+												key={i}
+												row={p.right}
+												side="new"
+												ws="whitespace-pre"
+												fill={false}
+											/>
+										),
+									)}
+								</div>
+							</div>
+						</div>
+						{/* Pinned per-pane horizontal scrollbars: real scrollers whose
+						   scrollLeft is mirrored into their pane, and into each other
+						   (proportionally — the panes' content widths differ, so an
+						   absolute copy would desync the thumbs). Always visible at
+						   the frame's bottom edge, no scrolling to the end needed. */}
+						<div className="flex h-4 shrink-0 border-t border-ink-700/50">
+							<div
+								ref={leftTrackRef}
+								onScroll={(e) => {
+									const src = e.currentTarget;
+									if (leftRef.current)
+										leftRef.current.scrollLeft = src.scrollLeft;
+									const dest = rightTrackRef.current;
+									if (dest) {
+										const srcMax = src.scrollWidth - src.clientWidth;
+										dest.scrollLeft =
+											srcMax > 0
+												? (src.scrollLeft / srcMax) *
+													(dest.scrollWidth - dest.clientWidth)
+												: 0;
+									}
+								}}
+								className="min-w-0 flex-1 overflow-x-auto"
+							>
+								<div style={{ width: leftW }} className="h-full" />
+							</div>
+							<div className="w-px shrink-0 bg-ink-800/50" />
+							<div
+								ref={rightTrackRef}
+								onScroll={(e) => {
+									const src = e.currentTarget;
+									if (rightRef.current)
+										rightRef.current.scrollLeft = src.scrollLeft;
+									const dest = leftTrackRef.current;
+									if (dest) {
+										const srcMax = src.scrollWidth - src.clientWidth;
+										dest.scrollLeft =
+											srcMax > 0
+												? (src.scrollLeft / srcMax) *
+													(dest.scrollWidth - dest.clientWidth)
+												: 0;
+									}
+								}}
+								className="min-w-0 flex-1 overflow-x-auto"
+							>
+								<div style={{ width: rightW }} className="h-full" />
+							</div>
+						</div>
+					</div>
+				)
 			) : (
 				<div className="min-h-0 flex-1 overflow-auto py-1 font-mono text-[12px] leading-relaxed">
 					{rows.map((row, i) => (

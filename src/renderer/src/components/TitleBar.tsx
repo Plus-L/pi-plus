@@ -47,9 +47,12 @@ export function TitleBar({
 					)}
 				</button>
 				<div className="flex items-center gap-2 pl-1">
-					<div className="flex h-5 w-5 items-center justify-center rounded-[6px] bg-ink-100 text-[12px] leading-none text-ink-900">
-						π
-					</div>
+					<img
+						src="/icon.svg"
+						alt=""
+						aria-hidden
+						className="h-5 w-5 select-none"
+					/>
 					<span className="text-[12px] font-medium tracking-tight text-ink-200">
 						pi-plus
 					</span>

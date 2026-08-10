@@ -545,15 +545,17 @@ export default function App(): React.JSX.Element {
 	async function handleSend(text: string): Promise<void> {
 		if (!text || engineStatus !== "connected" || running) return;
 		let id: string | null = activeTab?.id ?? null;
-		const transcript = activeTab?.transcript ?? null;
+		let transcript = activeTab?.transcript ?? null;
 		if (!id) {
 			// Home (no tab yet): open one bound to the engine's current session,
-			// then send into it. Optimistic draft is empty here, so there is no
-			// pending block to preserve.
+			// then send into it. The fresh transcript must live in this closure —
+			// re-reading activeTab after the setState wouldn't see the new tab yet,
+			// and the early return below would drop the user's first prompt.
+			transcript = createTranscriptState();
 			id = openOrFocusTab(() => ({
 				title: "New session",
 				sessionPath: null,
-				transcript: createTranscriptState(),
+				transcript,
 				input: "",
 				initializing: true,
 			}));
@@ -746,50 +748,50 @@ export default function App(): React.JSX.Element {
 						onNew={() => void handleNewSession()}
 					/>
 
-				{/* Non-blocking engine error banner */}
-				<AnimatePresence initial={false}>
-					{engineError && (
-						<motion.div
-							initial={reduceMotion ? false : { opacity: 0, y: -8 }}
-							animate={{ opacity: 1, y: 0 }}
-							exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-							transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-							className="flex items-center gap-2 border-b border-err-500/40 bg-err-500/10 px-4 py-1.5 text-[12px] text-err-400"
-						>
-							<span className="min-w-0 flex-1 truncate">
-								Engine failed: {engineError}
-							</span>
-							<button
-								onClick={() => void startEngine(cwd)}
-								className="shrink-0 rounded border border-err-500/50 px-2 py-0.5 text-[11px] transition-colors hover:bg-err-500/20"
+					{/* Non-blocking engine error banner */}
+					<AnimatePresence initial={false}>
+						{engineError && (
+							<motion.div
+								initial={reduceMotion ? false : { opacity: 0, y: -8 }}
+								animate={{ opacity: 1, y: 0 }}
+								exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+								transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+								className="flex items-center gap-2 border-b border-err-500/40 bg-err-500/10 px-4 py-1.5 text-[12px] text-err-400"
 							>
-								Retry
-							</button>
-							<button
-								onClick={() => setEngineError(null)}
-								className="shrink-0 text-err-400/70 transition-colors hover:text-err-300"
-							>
-								<IconX size={13} />
-							</button>
-						</motion.div>
-					)}
-				</AnimatePresence>
+								<span className="min-w-0 flex-1 truncate">
+									Engine failed: {engineError}
+								</span>
+								<button
+									onClick={() => void startEngine(cwd)}
+									className="shrink-0 rounded border border-err-500/50 px-2 py-0.5 text-[11px] transition-colors hover:bg-err-500/20"
+								>
+									Retry
+								</button>
+								<button
+									onClick={() => setEngineError(null)}
+									className="shrink-0 text-err-400/70 transition-colors hover:text-err-300"
+								>
+									<IconX size={13} />
+								</button>
+							</motion.div>
+						)}
+					</AnimatePresence>
 
 					{/* Content: active session or home */}
 					{hasSession || activeTabInitializing ? (
 						<div className="relative flex min-h-0 flex-1 flex-col">
-						{/* Keyed per tab: switching conversations gets a quiet
+							{/* Keyed per tab: switching conversations gets a quiet
 						    fade+rise so the swap reads as a state transition, not a
 						    hard cut. Mount-only (no exit) to avoid double-layout. */}
-						<motion.div
-							key={activeTab.id}
-							className="flex-1 overflow-y-auto pb-40"
-							ref={scrollRef}
-							onScroll={handleScroll}
-							initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-							animate={{ opacity: 1, y: 0 }}
-							transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-						>
+							<motion.div
+								key={activeTab.id}
+								className="flex-1 overflow-y-auto pb-40"
+								ref={scrollRef}
+								onScroll={handleScroll}
+								initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+								animate={{ opacity: 1, y: 0 }}
+								transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+							>
 								<div className="mx-auto max-w-[760px] px-4 py-6">
 									{groups.map((g, i) =>
 										g.kind === "message" ? (
@@ -852,39 +854,50 @@ export default function App(): React.JSX.Element {
 												</p>
 
 												{/* Cue */}
-											<p className="mt-9 text-[12px] text-ink-600">
-												Type a prompt to begin
-											</p>
-										</div>
-									)}
-							</div>
-						</motion.div>
+												<p className="mt-9 text-[12px] text-ink-600">
+													Type a prompt to begin
+												</p>
+											</div>
+										)}
+								</div>
+							</motion.div>
 
-						{/* scroll-to-end pill — z-30 above composer (z-20), bottom-44 clears its height.
+							{/* scroll-to-end pill — z-30 above composer (z-20), bottom-44 clears its height.
 						    No backdrop-blur: it floats over a streaming/scrolling transcript, so a blur
 						    would re-composite on every token. Solid surface instead. */}
-						<AnimatePresence>
-							{showJumpPill && (
-								<motion.div
-									initial={reduceMotion ? false : { opacity: 0, y: 8, scale: 0.96 }}
-									animate={{ opacity: 1, y: 0, scale: 1 }}
-									exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
-									transition={
-										reduceMotion
-											? { duration: 0 }
-											: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
-									}
-									className="pointer-events-none absolute inset-x-0 bottom-44 z-30 flex justify-center"
-								>
-									<button
-										className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-ink-600 bg-ink-900 px-3 py-1.5 text-[11px] text-ink-400 shadow-lg transition-colors hover:border-ink-500 hover:text-ink-200"
-										onClick={jumpToLatest}
+							<AnimatePresence>
+								{showJumpPill && (
+									<motion.div
+										initial={
+											reduceMotion ? false : { opacity: 0, y: 8, scale: 0.96 }
+										}
+										animate={{ opacity: 1, y: 0, scale: 1 }}
+										exit={
+											reduceMotion
+												? { opacity: 0 }
+												: { opacity: 0, y: 6, scale: 0.97 }
+										}
+										transition={
+											reduceMotion
+												? { duration: 0 }
+												: {
+														type: "spring",
+														stiffness: 480,
+														damping: 36,
+														mass: 0.8,
+													}
+										}
+										className="pointer-events-none absolute inset-x-0 bottom-44 z-30 flex justify-center"
 									>
-										<IconArrowDown size={12} /> Jump to latest
-									</button>
-								</motion.div>
-							)}
-						</AnimatePresence>
+										<button
+											className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-ink-600 bg-ink-900 px-3 py-1.5 text-[11px] text-ink-400 shadow-lg transition-colors hover:border-ink-500 hover:text-ink-200"
+											onClick={jumpToLatest}
+										>
+											<IconArrowDown size={12} /> Jump to latest
+										</button>
+									</motion.div>
+								)}
+							</AnimatePresence>
 
 							{/* Overlay composer — keyed per tab so each tab owns its draft locally */}
 							<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
@@ -984,26 +997,26 @@ export default function App(): React.JSX.Element {
 				thinkingLevels={thinkingLevels}
 			/>
 
-		{/* Settings overlay */}
-		<AnimatePresence>
-			{settingsOpen && (
-				<SettingsOverlay
-					onClose={() => setSettingsOpen(false)}
-					cwd={cwd}
-					theme={theme}
-					onThemeChange={setTheme}
-					workingStyle={workingStyle}
-					onWorkingStyleChange={setWorkingStyle}
-					models={models}
-					currentModel={model}
-					onSelectModel={handleSetModel}
-					diffWrap={diffWrap}
-					onDiffWrapChange={setDiffWrap}
-					lang={lang}
-					onLangChange={setLangState}
-				/>
-			)}
-		</AnimatePresence>
+			{/* Settings overlay */}
+			<AnimatePresence>
+				{settingsOpen && (
+					<SettingsOverlay
+						onClose={() => setSettingsOpen(false)}
+						cwd={cwd}
+						theme={theme}
+						onThemeChange={setTheme}
+						workingStyle={workingStyle}
+						onWorkingStyleChange={setWorkingStyle}
+						models={models}
+						currentModel={model}
+						onSelectModel={handleSetModel}
+						diffWrap={diffWrap}
+						onDiffWrapChange={setDiffWrap}
+						lang={lang}
+						onLangChange={setLangState}
+					/>
+				)}
+			</AnimatePresence>
 		</div>
 	);
 }

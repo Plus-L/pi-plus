@@ -46,14 +46,20 @@ function run(): void {
 		canPush(info({ changes: 0, upstream: "origin/main", ahead: 2 })),
 		null,
 	);
-	assert.equal(canPush(info({ changes: 0, upstream: null, hasRemote: true })), null);
+	assert.equal(
+		canPush(info({ changes: 0, upstream: null, hasRemote: true })),
+		null,
+	);
 
 	// Open PR: needs gh + upstream + something to include.
 	assert.equal(
 		canOpenPr(info({ changes: 1 }), true),
 		"Commit changes before creating a PR",
 	);
-	assert.equal(canOpenPr(info({ changes: 0, upstream: null }), true), "Push the branch first");
+	assert.equal(
+		canOpenPr(info({ changes: 0, upstream: null }), true),
+		"Push the branch first",
+	);
 	assert.equal(
 		canOpenPr(info({ changes: 0, upstream: "origin/main", ahead: 0 }), true),
 		"No new commits to include in the PR",

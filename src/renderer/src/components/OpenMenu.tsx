@@ -16,8 +16,18 @@ const TARGETS: ReadonlyArray<{
 	icon: React.ReactNode;
 	probe?: "code" | "cursor";
 }> = [
-	{ id: "code", label: "VS Code", icon: <VSCodeIcon size={14} />, probe: "code" },
-	{ id: "cursor", label: "Cursor", icon: <CursorIcon size={14} />, probe: "cursor" },
+	{
+		id: "code",
+		label: "VS Code",
+		icon: <VSCodeIcon size={14} />,
+		probe: "code",
+	},
+	{
+		id: "cursor",
+		label: "Cursor",
+		icon: <CursorIcon size={14} />,
+		probe: "cursor",
+	},
 	{ id: "explorer", label: "Explorer", icon: <FolderOpen size={14} /> },
 ];
 
@@ -54,7 +64,8 @@ export function OpenMenu({ cwd }: Props): React.JSX.Element {
 	useEffect(() => {
 		if (!open) return;
 		const onClick = (e: MouseEvent) => {
-			if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+			if (ref.current && !ref.current.contains(e.target as Node))
+				setOpen(false);
 		};
 		document.addEventListener("mousedown", onClick);
 		return () => document.removeEventListener("mousedown", onClick);
@@ -140,11 +151,7 @@ export function OpenMenu({ cwd }: Props): React.JSX.Element {
 											: undefined
 									}
 								>
-									<span
-										className={
-											t.probe ? "text-ink-400" : "text-ink-500"
-										}
-									>
+									<span className={t.probe ? "text-ink-400" : "text-ink-500"}>
 										{t.icon}
 									</span>
 									{t.label}

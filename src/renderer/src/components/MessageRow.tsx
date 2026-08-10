@@ -75,12 +75,12 @@ export function MessageRow({ group, onOpenDiff }: Props): React.JSX.Element {
 			{/* assistant answer — quiet role marker + flowing reply */}
 			{message.text && (
 				<div className="mb-2 flex gap-3">
-					{/* role marker: a small π glyph, left-aligned, anchors each turn */}
+					{/* role marker: the pixel π+ mark (mark.svg) on a dark chip, anchors each turn */}
 					<div
-						className="mt-0.5 flex h-5 w-5 shrink-0 select-none items-center justify-center rounded-md border border-ink-700/60 bg-ink-800/60 font-mono text-[11px] text-accent-400"
+						className="mt-0.5 flex h-5 w-5 shrink-0 select-none items-center justify-center rounded-md border border-ink-700/60 bg-ink-800/60"
 						aria-hidden
 					>
-						π
+						<img src="/mark.svg" alt="" className="h-4 w-4" />
 					</div>
 					<div className="min-w-0 flex-1">
 						{message.streaming ? (
