@@ -51,6 +51,11 @@ export interface PiDockApi {
 	setModel: (provider: string, modelId: string) => Promise<unknown>;
 	getAvailableThinkingLevels: () => Promise<string[]>;
 	setThinkingLevel: (level: string) => Promise<unknown>;
+	setAutoCompaction: (enabled: boolean) => Promise<unknown>;
+	setAutoRetry: (enabled: boolean) => Promise<unknown>;
+	authCheck: (
+		provider: string,
+	) => Promise<{ ok: true; status?: string } | { ok: false; error?: string }>;
 	openPath: (path: string) => Promise<string>;
 	selectDirectory: () => Promise<string | null>;
 	readFile: (

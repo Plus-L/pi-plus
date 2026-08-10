@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { execFile } from "node:child_process";
 import { RpcClient, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import {
@@ -94,16 +95,20 @@ function relayEvents(): void {
 	});
 }
 
+// Resolve the installed pi CLI (dist/index.js -> parent -> package root ->
+// dist/cli.js). Used by both RpcClient and the out-of-band `auth check` IPC.
+function resolveCliPath(): string {
+	const indexUrl = import.meta.resolve("@earendil-works/pi-coding-agent");
+	const pkgRoot = dirname(dirname(fileURLToPath(indexUrl)));
+	return join(pkgRoot, "dist/cli.js");
+}
+
 async function startAgent(cwd: string): Promise<void> {
 	agentCwd = cwd;
 	if (client) {
 		await client.stop();
 	}
-	// Resolve the installed pi CLI so RpcClient spawns the child correctly;
-	// dist/index.js -> parent -> package root -> dist/cli.js.
-	const indexUrl = import.meta.resolve("@earendil-works/pi-coding-agent");
-	const pkgRoot = dirname(dirname(fileURLToPath(indexUrl)));
-	const cliPath = join(pkgRoot, "dist/cli.js");
+	const cliPath = resolveCliPath();
 	client = new RpcClient({ cwd, cliPath });
 	await client.start();
 	relayEvents();
@@ -260,6 +265,12 @@ app.whenReady().then(() => {
 	ipcMain.handle("pi:setThinkingLevel", (_e, level: string) =>
 		client?.setThinkingLevel(level as ThinkingLevel),
 	);
+	ipcMain.handle("pi:setAutoCompaction", (_e, enabled: boolean) =>
+		client?.setAutoCompaction(enabled),
+	);
+	ipcMain.handle("pi:setAutoRetry", (_e, enabled: boolean) =>
+		client?.setAutoRetry(enabled),
+	);
 	ipcMain.handle("pi:openPath", (_e, path: string) => shell.openPath(path));
 	// System folder picker for the composer's project selector.
 	ipcMain.handle("pi:selectDirectory", async () => {
@@ -292,6 +303,40 @@ app.whenReady().then(() => {
 		}
 	});
 	ipcMain.handle("pi:getCommands", () => getCommands());
+	// Out-of-band `pi auth check` -- the full /login flow is interactive-only
+	// (not in the RPC protocol), but the read-only auth status IS reachable via
+	// the CLI. Mirrors git.ts's shell:probe caching. ponytail: 30s TTL cache,
+	// fine for a settings page that polls occasionally.
+	const authCache = new Map<string, { status: string; at: number }>();
+	ipcMain.handle("pi:authCheck", (_e, provider: string) => {
+		const cached = authCache.get(provider);
+		if (cached && Date.now() - cached.at < 30_000)
+			return { ok: true as const, ...cached };
+		return new Promise<{ ok: boolean; status?: string; error?: string }>(
+			(res) => {
+				execFile(
+					process.execPath,
+					[resolveCliPath(), "auth", "check", "--provider", provider, "--json"],
+					{ timeout: 15_000, maxBuffer: 1024 * 1024 },
+					(err, stdout) => {
+						// pi auth check exits non-zero for "not_ready"/"invalid" statuses
+						// but still emits valid JSON — so parse stdout even on error.
+						try {
+							const parsed = JSON.parse(stdout) as { status?: string };
+							const status = parsed.status ?? "invalid";
+							authCache.set(provider, { status, at: Date.now() });
+							res({ ok: true, status });
+						} catch {
+							res({
+								ok: false,
+								error: err ? err.message || String(err) : "unparseable output",
+							});
+						}
+					},
+				);
+			},
+		);
+	});
 	// /reload — no engine reload RPC exists, so re-spawn the agent process.
 	// Extensions/skills/prompts load at process start, so this reloads them.
 	// ponytail: full process restart (resets in-memory session); a proper

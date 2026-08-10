@@ -132,6 +132,16 @@ export default function App(): React.JSX.Element {
 		"xhigh",
 		"max",
 	]);
+	// Engine toggles. autoRetry has no RPC getter, so it starts optimistic
+	// (true) and is only corrected by the user toggling it. ponytail: no
+	// read-back for auto-retry; if pi ever adds one, load it in refreshModels.
+	const [autoCompaction, setAutoCompaction] = useState(true);
+	const [autoRetry, setAutoRetry] = useState(true);
+	// Per-provider auth status from `pi auth check` (read-only; the full /login
+	// flow is interactive-only and not reachable via RPC).
+	const [authStatus, setAuthStatus] = useState<
+		Record<string, "ready" | "not_ready" | "invalid">
+	>({});
 	const [contextUsage, setContextUsage] = useState<number | null>(null);
 
 	const [sessions, setSessions] = useState<SessionInfo[]>([]);
@@ -283,10 +293,13 @@ export default function App(): React.JSX.Element {
 			const st = state as {
 				model?: { provider?: string; id?: string };
 				thinkingLevel?: string;
+				autoCompactionEnabled?: boolean;
 			} | null;
 			if (st?.model?.provider && st.model.id)
 				setModel(`${st.model.provider}/${st.model.id}`);
 			if (st?.thinkingLevel) setThinkingLevel(st.thinkingLevel);
+			if (typeof st?.autoCompactionEnabled === "boolean")
+				setAutoCompaction(st.autoCompactionEnabled);
 		} catch {
 			/* ignore */
 		}
@@ -643,6 +656,52 @@ export default function App(): React.JSX.Element {
 			/* ignore */
 		});
 	}
+
+	function handleToggleCompaction(enabled: boolean): void {
+		setAutoCompaction(enabled);
+		void window.pi.setAutoCompaction(enabled).catch(() => {
+			/* ignore */
+		});
+	}
+
+	function handleToggleRetry(enabled: boolean): void {
+		setAutoRetry(enabled);
+		void window.pi.setAutoRetry(enabled).catch(() => {
+			/* ignore */
+		});
+	}
+
+	// Fetch per-provider auth status (read-only, via pi auth check). The full
+	// /login flow is interactive-only; this only reflects whether each real
+	// provider currently has credentials configured. Batched + TTL-cached in
+	// main, so a settings-page open just re-reads the cache.
+	const refreshAuth = useCallback(async () => {
+		const providers = Array.from(new Set(models.map((m) => m.provider)));
+		if (!window.pi || providers.length === 0) return;
+		const next: Record<string, "ready" | "not_ready" | "invalid"> = {};
+		await Promise.all(
+			providers.map(async (p) => {
+				try {
+					const r = await window.pi.authCheck(p);
+					if (
+						r.ok &&
+						(r.status === "ready" ||
+							r.status === "not_ready" ||
+							r.status === "invalid")
+					)
+						next[p] = r.status;
+				} catch {
+					/* ignore */
+				}
+			}),
+		);
+		setAuthStatus(next);
+	}, [models]);
+
+	// Refresh per-provider auth status whenever the settings overlay opens.
+	useEffect(() => {
+		if (settingsOpen) void refreshAuth();
+	}, [settingsOpen, refreshAuth]);
 
 	// ------------------------------------------------------------------
 	// Right panel: surfaces fetch their own data (pty/fs/git via window.pi);
@@ -1010,6 +1069,12 @@ export default function App(): React.JSX.Element {
 						models={models}
 						currentModel={model}
 						onSelectModel={handleSetModel}
+						autoCompaction={autoCompaction}
+						onToggleCompaction={handleToggleCompaction}
+						autoRetry={autoRetry}
+						onToggleRetry={handleToggleRetry}
+						authStatus={authStatus}
+						onRefreshAuth={refreshAuth}
 						diffWrap={diffWrap}
 						onDiffWrapChange={setDiffWrap}
 						lang={lang}

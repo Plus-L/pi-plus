@@ -10,6 +10,7 @@ import {
 	IconGitBranch,
 	IconArchive,
 	IconSearch,
+	IconRefresh,
 } from "@tabler/icons-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
@@ -32,6 +33,12 @@ interface Props {
 	models: ModelInfo[];
 	currentModel: string;
 	onSelectModel: (compositeId: string) => void;
+	autoCompaction: boolean;
+	onToggleCompaction: (enabled: boolean) => void;
+	autoRetry: boolean;
+	onToggleRetry: (enabled: boolean) => void;
+	authStatus: Record<string, "ready" | "not_ready" | "invalid">;
+	onRefreshAuth: () => void;
 	diffWrap: boolean;
 	onDiffWrapChange: (wrap: boolean) => void;
 	lang: Lang;
@@ -136,6 +143,12 @@ function SectionContent({
 	models,
 	currentModel,
 	onSelectModel,
+	autoCompaction,
+	onToggleCompaction,
+	autoRetry,
+	onToggleRetry,
+	authStatus,
+	onRefreshAuth,
 	diffWrap,
 	onDiffWrapChange,
 	lang,
@@ -150,6 +163,12 @@ function SectionContent({
 	models: ModelInfo[];
 	currentModel: string;
 	onSelectModel: (compositeId: string) => void;
+	autoCompaction: boolean;
+	onToggleCompaction: (enabled: boolean) => void;
+	autoRetry: boolean;
+	onToggleRetry: (enabled: boolean) => void;
+	authStatus: Record<string, "ready" | "not_ready" | "invalid">;
+	onRefreshAuth: () => void;
 	diffWrap: boolean;
 	onDiffWrapChange: (wrap: boolean) => void;
 	lang: Lang;
@@ -264,7 +283,8 @@ function SectionContent({
 						</div>
 						<input
 							type="checkbox"
-							defaultChecked
+							checked={autoCompaction}
+							onChange={(e) => onToggleCompaction(e.target.checked)}
 							className="h-4 w-4 accent-accent-500"
 						/>
 					</div>
@@ -275,7 +295,8 @@ function SectionContent({
 						</div>
 						<input
 							type="checkbox"
-							defaultChecked
+							checked={autoRetry}
+							onChange={(e) => onToggleRetry(e.target.checked)}
 							className="h-4 w-4 accent-accent-500"
 						/>
 					</div>
@@ -330,26 +351,41 @@ function SectionContent({
 		case "providers":
 			return (
 				<div>
-					{[
-						{ name: "DeepSeek", api: "deepseek", status: "connected" },
-						{ name: "Z.ai GLM", api: "zai-coding-cn", status: "connected" },
-						{
-							name: "Local (xh_local)",
-							api: "openai-completions",
-							status: "connected",
-						},
-					].map((p) => (
-						<div key={p.name} className={row}>
-							<div>
-								<div className={label}>{p.name}</div>
-								<div className={`font-mono ${desc}`}>{p.api}</div>
-							</div>
-							<span className="flex items-center gap-1.5 text-[11px] text-accent-400">
-								<span className="h-1.5 w-1.5 rounded-full bg-accent-400" />
-								{p.status}
-							</span>
+					<div className="flex items-center justify-between px-4 pt-2 pb-1">
+						<div className={desc}>{t("providers_auth_desc")}</div>
+						<button
+							onClick={onRefreshAuth}
+							className="flex items-center gap-1 rounded-md border border-ink-700 px-2 py-1 text-[11px] text-ink-300 transition-colors hover:bg-ink-700"
+						>
+							<IconRefresh size={11} /> {t("refresh")}
+						</button>
+					</div>
+					{Object.keys(authStatus).length === 0 ? (
+						<div className="px-4 py-3 text-[12px] text-ink-600">
+							{t("providers_empty")}
 						</div>
-					))}
+					) : (
+						Object.entries(authStatus).map(([name, status]) => (
+							<div key={name} className={row}>
+								<div>
+									<div className={label}>{name}</div>
+									<div className={`font-mono ${desc}`}>{name}</div>
+								</div>
+								<span
+									className={`flex items-center gap-1.5 text-[11px] ${
+										status === "ready" ? "text-accent-400" : "text-err-400"
+									}`}
+								>
+									<span
+										className={`h-1.5 w-1.5 rounded-full ${
+											status === "ready" ? "bg-accent-400" : "bg-err-400"
+										}`}
+									/>
+									{status === "ready" ? t("connected") : t("not_configured")}
+								</span>
+							</div>
+						))
+					)}
 				</div>
 			);
 		case "source-control":
@@ -483,6 +519,12 @@ export function SettingsOverlay({
 	models,
 	currentModel,
 	onSelectModel,
+	autoCompaction,
+	onToggleCompaction,
+	autoRetry,
+	onToggleRetry,
+	authStatus,
+	onRefreshAuth,
 	diffWrap,
 	onDiffWrapChange,
 	lang,
@@ -617,6 +659,12 @@ export function SettingsOverlay({
 							models={models}
 							currentModel={currentModel}
 							onSelectModel={onSelectModel}
+							autoCompaction={autoCompaction}
+							onToggleCompaction={onToggleCompaction}
+							autoRetry={autoRetry}
+							onToggleRetry={onToggleRetry}
+							authStatus={authStatus}
+							onRefreshAuth={onRefreshAuth}
 							diffWrap={diffWrap}
 							onDiffWrapChange={onDiffWrapChange}
 							lang={lang}

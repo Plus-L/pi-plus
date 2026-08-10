@@ -170,6 +170,17 @@ const D: Record<string, { en: string; zh: string }> = {
 	changed_files: { en: "Changed Files", zh: "已更改文件" },
 	no_changed: { en: "No changed files", zh: "无更改文件" },
 	enter_url: { en: "Enter URL or search…", zh: "输入网址或搜索…" },
+	providers_auth_desc: {
+		en: "Whether each provider has credentials configured (pi auth check). The full /login flow is only available in the pi TUI.",
+		zh: "各 provider 是否已配置凭证(只读检测)。完整 /login 流程仅在 pi TUI 中可用。",
+	},
+	refresh: { en: "Refresh", zh: "刷新" },
+	providers_empty: {
+		en: "No providers loaded yet.",
+		zh: "尚未检测到 provider。",
+	},
+	connected: { en: "ready", zh: "已就绪" },
+	not_configured: { en: "not configured", zh: "未配置" },
 };
 
 /** Translate a key. Falls back to English, then to the key itself. */

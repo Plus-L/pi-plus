@@ -19,6 +19,7 @@
     "test:git-porcelain": "node --experimental-strip-types test_git_porcelain.ts",
     "test:git-msg": "node --experimental-strip-types test_git_msg.ts",
     "test:git-actions": "node --experimental-strip-types test_git_actions.ts",
+    "test:auth": "node --experimental-strip-types test_auth.ts",
     "test:highlight": "node --experimental-strip-types test_highlight.ts",
     "test:diff": "node --experimental-strip-types test_diff.ts",
     "test:pty": "node --experimental-strip-types test_pty.ts"

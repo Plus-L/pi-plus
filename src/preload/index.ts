@@ -28,6 +28,11 @@ const api = {
 		ipcRenderer.invoke("pi:getAvailableThinkingLevels"),
 	setThinkingLevel: (level: string) =>
 		ipcRenderer.invoke("pi:setThinkingLevel", level),
+	setAutoCompaction: (enabled: boolean) =>
+		ipcRenderer.invoke("pi:setAutoCompaction", enabled),
+	setAutoRetry: (enabled: boolean) =>
+		ipcRenderer.invoke("pi:setAutoRetry", enabled),
+	authCheck: (provider: string) => ipcRenderer.invoke("pi:authCheck", provider),
 	readFile: (path: string) => ipcRenderer.invoke("pi:readFile", path),
 	selectDirectory: () => ipcRenderer.invoke("pi:selectDirectory"),
 	getCommands: () => ipcRenderer.invoke("pi:getCommands"),
