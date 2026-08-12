@@ -8,7 +8,7 @@ import {
 	canPush,
 	canOpenPr,
 	type GitInfo,
-} from "./src/renderer/src/gitActionsLogic.ts";
+} from "../src/renderer/src/gitActionsLogic.ts";
 
 function info(partial: Partial<GitInfo>): GitInfo {
 	return {

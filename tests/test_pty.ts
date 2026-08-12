@@ -11,7 +11,7 @@ import {
 	mergePriorityPath,
 	detectWindowsShell,
 	detectPowerShell,
-} from "./src/main/pty-launch.ts";
+} from "../src/main/pty-launch.ts";
 
 function run(): void {
 	// New dirs prepended; existing entries kept after (Windows `;`, case-insensitive dedup).

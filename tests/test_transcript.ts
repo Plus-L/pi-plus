@@ -11,7 +11,7 @@ import {
 	confirmPendingUser,
 	createTranscriptState,
 	groupBlocks,
-} from "./src/renderer/src/transcript.ts";
+} from "../src/renderer/src/transcript.ts";
 import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 type Ev = JsonAgentSessionEvent;

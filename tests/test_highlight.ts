@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import {
 	highlight,
 	hljsLanguage,
-} from "./src/renderer/src/components/highlight.ts";
+} from "../src/renderer/src/components/highlight.ts";
 
 function run(): void {
 	// Language mapping.

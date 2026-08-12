@@ -3,7 +3,7 @@
  * Run with: npm run test:git-msg
  */
 import assert from "node:assert/strict";
-import { extractAssistantText } from "./src/main/git-msg.ts";
+import { extractAssistantText } from "../src/main/git-msg.ts";
 
 function run(): void {
 	// Authoritative path: last assistant message_end wins.

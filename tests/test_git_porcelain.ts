@@ -5,7 +5,7 @@
  * records — staged/unstaged codes, untracked files, and renames.
  */
 import assert from "node:assert/strict";
-import { parsePorcelain } from "./src/main/git-status.ts";
+import { parsePorcelain } from "../src/main/git-status.ts";
 
 function run(): void {
 	// Untracked file: XY = "??".
