@@ -329,6 +329,12 @@ app.whenReady().then(() => {
 		client?.followUp(message),
 	);
 	ipcMain.handle("pi:abort", () => client?.abort());
+	// Manual compaction: summarize the history to free context on demand.
+	// Pairs with the auto-compaction toggle and the in-thread compaction
+	// activity chip (compaction_start/end events surface in the transcript).
+	ipcMain.handle("pi:compact", (_e, instructions?: string) =>
+		client?.compact(instructions),
+	);
 	ipcMain.handle("pi:newSession", () => client?.newSession());
 	ipcMain.handle("pi:getState", () => client?.getState());
 	ipcMain.handle("pi:getMessages", () => client?.getMessages());

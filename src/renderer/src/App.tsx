@@ -796,6 +796,15 @@ export default function App(): React.JSX.Element {
 		void window.pi.abort();
 	}
 
+	/** Manually compact the active session's context (pi compact()). The
+	 *  compaction_start/end events drive the in-thread "Compacting context"
+	 *  activity chip, so the user sees the work the button kicked off. */
+	function handleCompact(): void {
+		void window.pi?.compact().catch((e: unknown) => {
+			setEngineError(e instanceof Error ? e.message : String(e));
+		});
+	}
+
 	function handleInputChange(value: string): void {
 		if (!activeTab) return;
 		patchTab(activeTab.id, { input: value });
@@ -1211,6 +1220,8 @@ export default function App(): React.JSX.Element {
 				contextUsage={contextUsage}
 				sessionStats={sessionStats}
 				onRetry={handleRetry}
+				onCompact={handleCompact}
+				canCompact={engineReady && !running}
 				shortcuts={[
 					{ keys: `${mod}N`, label: "New session" },
 					{ keys: `${mod}P`, label: "Open model picker" },

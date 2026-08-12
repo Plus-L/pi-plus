@@ -18,6 +18,7 @@ const api = {
 	steer: (message: string) => ipcRenderer.invoke("pi:steer", message),
 	followUp: (message: string) => ipcRenderer.invoke("pi:followUp", message),
 	abort: () => ipcRenderer.invoke("pi:abort"),
+	compact: (instructions?: string) => ipcRenderer.invoke("pi:compact", instructions),
 	newSession: () => ipcRenderer.invoke("pi:newSession"),
 	getState: () => ipcRenderer.invoke("pi:getState"),
 	getMessages: () => ipcRenderer.invoke("pi:getMessages"),

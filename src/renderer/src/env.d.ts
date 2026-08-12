@@ -101,6 +101,7 @@ export interface PiDockApi {
 	steer: (message: string) => Promise<unknown>;
 	followUp: (message: string) => Promise<unknown>;
 	abort: () => Promise<unknown>;
+	compact: (instructions?: string) => Promise<unknown>;
 	newSession: () => Promise<unknown>;
 	getState: () => Promise<unknown>;
 	getMessages: () => Promise<unknown>;

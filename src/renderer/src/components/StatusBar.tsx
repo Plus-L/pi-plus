@@ -6,6 +6,7 @@ import {
 	IconCheck,
 	IconHelpCircle,
 	IconChartBar,
+	IconMinimize,
 } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
@@ -26,6 +27,10 @@ interface Props {
 	/** Full session stats for the /session-style detail popup. */
 	sessionStats?: SessionStats | null;
 	onRetry: () => void;
+	/** Manually compact context now (pi compact()). Undefined when unavailable. */
+	onCompact?: () => void;
+	/** False while a turn is running (compact would race it) or engine not ready. */
+	canCompact?: boolean;
 	/** Shortcut hints shown in the help popup, e.g. [{ keys: "⌘N", label: "New session" }]. */
 	shortcuts: ShortcutHint[];
 }
@@ -44,9 +49,14 @@ export function StatusBar({
 	contextUsage,
 	sessionStats,
 	onRetry,
+	onCompact,
+	canCompact = false,
 	shortcuts,
 }: Props): React.JSX.Element {
 	const over90 = contextUsage !== null && contextUsage > 90;
+	// Tint the compact affordance once context pressure is real, so the user
+	// notices the lever exactly when it starts to matter.
+	const compactNudge = contextUsage !== null && contextUsage > 70;
 	const [helpOpen, setHelpOpen] = useState(false);
 	const [usageOpen, setUsageOpen] = useState(false);
 	useEscapeClose(helpOpen || usageOpen, () => {
@@ -120,6 +130,30 @@ export function StatusBar({
 						{contextUsage !== null ? `${Math.round(contextUsage)}%` : "–"}
 					</span>
 				</button>
+
+				{/* Manual compaction — summarize history to free context. Tints to
+				    the accent once usage passes 70% so the lever is noticed exactly
+				    when it starts to matter. Disabled mid-turn to avoid racing pi.
+				    On success the in-thread "Compacting context" activity chip lights. */}
+				{onCompact && (
+					<button
+						type="button"
+						onClick={onCompact}
+						disabled={!canCompact}
+						className={`flex items-center gap-1 rounded-[6px] px-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+							canCompact
+								? compactNudge
+									? "text-accent-400 hover:bg-ink-800"
+									: "text-ink-500 hover:bg-ink-800 hover:text-ink-200"
+								: "text-ink-500"
+						}`}
+						title="Compact context now — summarize the history to free space"
+						aria-label="Compact context"
+					>
+						<IconMinimize size={12} />
+						<span className="hidden md:inline">Compact</span>
+					</button>
+				)}
 
 				<AnimatePresence>
 					{usageOpen && (
