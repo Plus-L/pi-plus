@@ -156,8 +156,12 @@ export function SessionSidebar({
 		});
 	}, [activeId, sessions]);
 
-	function collapseAll(): void {
-		setCollapsed(new Set(projects.map((p) => p.cwd)));
+	// When every visible project is folded, the header affordance flips to
+	// "expand all" (clears the set); otherwise it folds them all.
+	const allCollapsed =
+		projects.length > 0 && projects.every((p) => collapsed.has(p.cwd));
+	function toggleAll(): void {
+		setCollapsed(allCollapsed ? new Set() : new Set(projects.map((p) => p.cwd)));
 	}
 
 	return (
@@ -199,11 +203,20 @@ export function SessionSidebar({
 					</span>
 					{sessions.length > 0 && (
 						<button
-							onClick={collapseAll}
+							onClick={toggleAll}
 							className="flex items-center gap-1 rounded px-1 py-0.5 text-[10px] text-ink-500 transition-colors hover:text-ink-200"
-							title="Collapse all projects"
+							title={allCollapsed ? "Expand all projects" : "Collapse all projects"}
 						>
-							<IconChevronsDownLeft size={13} />
+							<motion.span
+								initial={false}
+								animate={{ rotate: allCollapsed ? 180 : 0 }}
+								transition={
+									reduce ? { duration: 0 } : { duration: 0.28, ease: [0.16, 1, 0.3, 1] }
+								}
+								className="flex"
+							>
+								<IconChevronsDownLeft size={13} />
+							</motion.span>
 						</button>
 					)}
 				</div>
@@ -272,8 +285,24 @@ export function SessionSidebar({
 								</span>
 							</div>
 
-							{/* Sessions under this project */}
-							{!isCollapsed && (
+							{/* Sessions under this project. Fold/unfold via a height + opacity
+							    tween on a persistent element (the accordion pattern). Height is
+							    a layout prop, but this fires on a discrete click, not per
+							    keystroke, so the bounded reflow is fine and avoids the
+							    mount/unmount flash AnimatePresence would add. The outer
+							    motion.div is a naked overflow-hidden wrapper so the active
+							    session accent marker (-left-[9px]) is never clipped; the
+							    border-l/pl styling stays on the inner div. Collapsed also
+							    marks the subtree inert so hidden rows stay out of tab order
+							    and screen-reader output. */}
+							<motion.div
+								initial={false}
+								animate={isCollapsed ? { height: 0, opacity: 0 } : { height: "auto", opacity: 1 }}
+								transition={reduce ? { duration: 0 } : { duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+								aria-hidden={isCollapsed || undefined}
+								{...(isCollapsed ? { inert: "" } : {})}
+								className="overflow-hidden"
+							>
 								<div className="ml-3 mt-0.5 border-l border-ink-700/30 pl-2">
 									{project.sessions.map((s) => {
 										const active = s.path === activeId;
@@ -336,7 +365,7 @@ export function SessionSidebar({
 										);
 									})}
 								</div>
-							)}
+							</motion.div>
 						</div>
 					);
 				})}
