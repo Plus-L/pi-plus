@@ -4,7 +4,7 @@
  * Fails if hunk line numbers, +/- classification, or file-header handling breaks.
  */
 import assert from "node:assert/strict";
-import { parseDiff, inlineDiff } from "./src/renderer/src/diffParse.ts";
+import { parseDiff, inlineDiff } from "../src/renderer/src/diffParse.ts";
 
 function run(): void {
 	const raw = [

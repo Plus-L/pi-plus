@@ -10,15 +10,36 @@ import {
 	IconGitBranch,
 	IconArchive,
 	IconSearch,
+	IconRefresh,
+	IconChartBar,
 } from "@tabler/icons-react";
+import { motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
 import { THEMES, type ThemeId } from "../themes";
-import { WORKING_STYLES, type WorkingStyleId } from "./WorkingIndicator";
+import {
+	DEFAULT_CODE_FAMILY,
+	DEFAULT_INTERFACE_FAMILY,
+	MAX_CODE_SIZE,
+	MAX_INTERFACE_SIZE,
+	MIN_CODE_SIZE,
+	MIN_INTERFACE_SIZE,
+} from "../fonts";
+import { FontFamilyPicker } from "./FontFamilyPicker";
+import { Select } from "./Select";
+import { Toggle } from "./Toggle";
+import {
+	WORKING_STYLES,
+	WorkingIndicator,
+	type WorkingStyleId,
+} from "./WorkingIndicator";
 import type { ModelInfo } from "./ModelPicker";
 import { t, LANGS, type Lang } from "../i18n";
+import { UsageStats } from "./UsageStats";
 
 interface Props {
 	onClose: () => void;
+	/** Section to open initially (e.g. "usage" when launched from Home). */
+	initialSection?: SectionId;
 	cwd: string;
 	theme: ThemeId;
 	onThemeChange: (theme: ThemeId) => void;
@@ -27,13 +48,27 @@ interface Props {
 	models: ModelInfo[];
 	currentModel: string;
 	onSelectModel: (compositeId: string) => void;
+	autoCompaction: boolean;
+	onToggleCompaction: (enabled: boolean) => void;
+	autoRetry: boolean;
+	onToggleRetry: (enabled: boolean) => void;
+	authStatus: Record<string, "ready" | "not_ready" | "invalid">;
+	onRefreshAuth: () => void;
 	diffWrap: boolean;
 	onDiffWrapChange: (wrap: boolean) => void;
 	lang: Lang;
 	onLangChange: (lang: Lang) => void;
+	fontFamilyInterface: string;
+	onFontFamilyInterfaceChange: (family: string) => void;
+	fontFamilyCode: string;
+	onFontFamilyCodeChange: (family: string) => void;
+	fontSizeInterface: number;
+	onFontSizeInterfaceChange: (px: number) => void;
+	fontSizeCode: number;
+	onFontSizeCodeChange: (px: number) => void;
 }
 
-type SectionId =
+export type SectionId =
 	| "general"
 	| "appearance"
 	| "models"
@@ -41,6 +76,7 @@ type SectionId =
 	| "source-control"
 	| "connections"
 	| "archived"
+	| "usage"
 	| "keybindings"
 	| "about";
 
@@ -101,6 +137,13 @@ const SECTIONS: {
 		keywords: "old sessions history",
 	},
 	{
+		id: "usage",
+		label: "usage",
+		icon: <IconChartBar size={14} />,
+		group: "Workspace",
+		keywords: "stats statistics tokens cost heatmap usage",
+	},
+	{
 		id: "keybindings",
 		label: "keybindings",
 		icon: <IconKeyboard size={14} />,
@@ -117,7 +160,7 @@ const SECTIONS: {
 ];
 
 const row =
-	"flex items-center justify-between border-b border-ink-700/70 px-4 py-3";
+	"flex items-center justify-between border-b border-ink-700/50 px-4 py-3 last:border-b-0";
 const label = "text-[13px] text-ink-300";
 const desc = "text-[11px] text-ink-500 mt-0.5";
 
@@ -131,10 +174,24 @@ function SectionContent({
 	models,
 	currentModel,
 	onSelectModel,
+	autoCompaction,
+	onToggleCompaction,
+	autoRetry,
+	onToggleRetry,
+	authStatus,
+	onRefreshAuth,
 	diffWrap,
 	onDiffWrapChange,
 	lang,
 	onLangChange,
+	fontFamilyInterface,
+	onFontFamilyInterfaceChange,
+	fontFamilyCode,
+	onFontFamilyCodeChange,
+	fontSizeInterface,
+	onFontSizeInterfaceChange,
+	fontSizeCode,
+	onFontSizeCodeChange,
 }: {
 	id: SectionId;
 	cwd: string;
@@ -145,10 +202,24 @@ function SectionContent({
 	models: ModelInfo[];
 	currentModel: string;
 	onSelectModel: (compositeId: string) => void;
+	autoCompaction: boolean;
+	onToggleCompaction: (enabled: boolean) => void;
+	autoRetry: boolean;
+	onToggleRetry: (enabled: boolean) => void;
+	authStatus: Record<string, "ready" | "not_ready" | "invalid">;
+	onRefreshAuth: () => void;
 	diffWrap: boolean;
 	onDiffWrapChange: (wrap: boolean) => void;
 	lang: Lang;
 	onLangChange: (lang: Lang) => void;
+	fontFamilyInterface: string;
+	onFontFamilyInterfaceChange: (family: string) => void;
+	fontFamilyCode: string;
+	onFontFamilyCodeChange: (family: string) => void;
+	fontSizeInterface: number;
+	onFontSizeInterfaceChange: (px: number) => void;
+	fontSizeCode: number;
+	onFontSizeCodeChange: (px: number) => void;
 }): React.JSX.Element {
 	switch (id) {
 		case "appearance":
@@ -159,57 +230,123 @@ function SectionContent({
 							<div className={label}>Theme</div>
 							<div className={desc}>{t("theme_desc")}</div>
 						</div>
-						<select
-							value={theme}
-							onChange={(e) => onThemeChange(e.target.value as ThemeId)}
-							className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none"
-						>
-							{THEMES.map((t) => (
-								<option key={t.id} value={t.id}>
-									{t.label}
-								</option>
-							))}
-						</select>
+							<Select
+								value={theme}
+								onChange={(v) => onThemeChange(v as ThemeId)}
+								options={THEMES.map((th) => ({
+									value: th.id,
+									label: th.label,
+								}))}
+								ariaLabel={t("theme_desc")}
+							/>
+					</div>
+					<div className="px-4 pt-3 pb-1 text-[10px] font-medium tracking-widest text-ink-500 uppercase">
+						{t("typography")}
+					</div>
+					<div className={row}>
+						<div>
+							<div className={label}>{t("interface_font")}</div>
+							<div className={desc}>{t("interface_font_desc")}</div>
+						</div>
+						<div className="flex items-center gap-2">
+							<FontFamilyPicker
+								value={fontFamilyInterface}
+								onChange={onFontFamilyInterfaceChange}
+								defaultLabel={DEFAULT_INTERFACE_FAMILY}
+								ariaLabel={t("interface_font")}
+							/>
+							<label className="flex items-center gap-1">
+								<input
+									type="number"
+									min={MIN_INTERFACE_SIZE}
+									max={MAX_INTERFACE_SIZE}
+									step={1}
+									value={fontSizeInterface}
+									onChange={(e) => {
+										const v = Number(e.target.value);
+										if (Number.isFinite(v)) onFontSizeInterfaceChange(v);
+									}}
+									className="w-14 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-center text-[12px] text-ink-200 outline-none transition-colors duration-150 hover:border-ink-600 focus:border-accent-400 focus:ring-2 focus:ring-accent-500/25"
+								/>
+								<span className="text-[11px] text-ink-500">px</span>
+							</label>
+						</div>
+					</div>
+					<div className={row}>
+						<div>
+							<div className={label}>{t("code_font")}</div>
+							<div className={desc}>{t("code_font_desc")}</div>
+						</div>
+						<div className="flex items-center gap-2">
+							<FontFamilyPicker
+								value={fontFamilyCode}
+								onChange={onFontFamilyCodeChange}
+								mono
+								defaultLabel={DEFAULT_CODE_FAMILY}
+								ariaLabel={t("code_font")}
+							/>
+							<label className="flex items-center gap-1">
+								<input
+									type="number"
+									min={MIN_CODE_SIZE}
+									max={MAX_CODE_SIZE}
+									step={1}
+									value={fontSizeCode}
+									onChange={(e) => {
+										const v = Number(e.target.value);
+										if (Number.isFinite(v)) onFontSizeCodeChange(v);
+									}}
+									className="w-14 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-center text-[12px] text-ink-200 outline-none transition-colors duration-150 hover:border-ink-600 focus:border-accent-400 focus:ring-2 focus:ring-accent-500/25"
+								/>
+								<span className="text-[11px] text-ink-500">px</span>
+							</label>
+						</div>
 					</div>
 					<div className={row}>
 						<div>
 							<div className={label}>{t("message_density")}</div>
 							<div className={desc}>{t("message_density_desc")}</div>
 						</div>
-						<select className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none">
-							<option>Comfortable</option>
-							<option>Compact</option>
-						</select>
+							<Select
+								value="comfortable"
+								onChange={() => {}}
+								options={[
+									{ value: "comfortable", label: "Comfortable" },
+									{ value: "compact", label: "Compact" },
+								]}
+								ariaLabel={t("message_density")}
+							/>
 					</div>
 					<div className={row}>
 						<div>
 							<div className={label}>{t("working_indicator")}</div>
 							<div className={desc}>{t("working_indicator_desc")}</div>
 						</div>
-						<select
-							value={workingStyle}
-							onChange={(e) =>
-								onWorkingStyleChange(e.target.value as WorkingStyleId)
-							}
-							className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none"
-						>
-							{WORKING_STYLES.map((w) => (
-								<option key={w.id} value={w.id} title={w.desc}>
-									{w.label}
-								</option>
-							))}
-						</select>
+						<div className="flex items-center gap-3">
+							{/* Live preview: the real indicator, animating in its actual style */}
+							<div className="flex h-6 w-24 items-center justify-center rounded-md border border-ink-700 bg-ink-950">
+								<WorkingIndicator style={workingStyle} />
+							</div>
+								<Select
+									value={workingStyle}
+									onChange={(v) =>
+										onWorkingStyleChange(v as WorkingStyleId)
+									}
+									options={WORKING_STYLES.map((w) => ({
+										value: w.id,
+										label: w.label,
+										title: w.desc,
+									}))}
+									ariaLabel={t("working_indicator")}
+								/>
+						</div>
 					</div>
 					<div className={row}>
 						<div>
 							<div className={label}>{t("show_thinking")}</div>
 							<div className={desc}>{t("show_thinking_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
-							defaultChecked
-							className="h-4 w-4 accent-accent-500"
-						/>
+						<Toggle defaultChecked aria-label={t("show_thinking")} />
 					</div>
 				</div>
 			);
@@ -221,40 +358,27 @@ function SectionContent({
 							<div className={label}>{t("default_model")}</div>
 							<div className={desc}>{t("default_model_desc")}</div>
 						</div>
-						<div className="relative">
-							<select
-								value={currentModel}
-								onChange={(e) => onSelectModel(e.target.value)}
-								className="appearance-none rounded-md border border-ink-700 bg-ink-900 py-1 pr-7 pl-2 font-mono text-[12px] text-ink-200 outline-none hover:border-ink-600 max-w-[260px]"
-							>
-								{Array.from(new Set(models.map((m) => m.provider))).map(
-									(provider) => (
-										<optgroup key={provider} label={provider}>
-											{models
-												.filter((m) => m.provider === provider)
-												.map((m) => (
-													<option
-														key={`${m.provider}/${m.id}`}
-														value={`${m.provider}/${m.id}`}
-													>
-														{m.id}
-													</option>
-												))}
-										</optgroup>
-									),
-								)}
-							</select>
-						</div>
+						<Select
+							value={currentModel}
+							onChange={onSelectModel}
+							className="font-mono max-w-[260px]"
+							ariaLabel={t("default_model")}
+							options={models.map((m) => ({
+								value: `${m.provider}/${m.id}`,
+								label: m.id,
+								group: m.provider,
+							}))}
+						/>
 					</div>
 					<div className={row}>
 						<div>
 							<div className={label}>{t("auto_compaction")}</div>
 							<div className={desc}>{t("auto_compaction_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
-							defaultChecked
-							className="h-4 w-4 accent-accent-500"
+						<Toggle
+							checked={autoCompaction}
+							onChange={onToggleCompaction}
+							aria-label={t("auto_compaction")}
 						/>
 					</div>
 					<div className={row}>
@@ -262,10 +386,10 @@ function SectionContent({
 							<div className={label}>{t("auto_retry")}</div>
 							<div className={desc}>{t("auto_retry_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
-							defaultChecked
-							className="h-4 w-4 accent-accent-500"
+						<Toggle
+							checked={autoRetry}
+							onChange={onToggleRetry}
+							aria-label={t("auto_retry")}
 						/>
 					</div>
 				</div>
@@ -299,7 +423,7 @@ function SectionContent({
 							<div className={label}>{t("session_storage")}</div>
 							<div className={desc}>{t("session_storage_desc")}</div>
 						</div>
-						<button className="rounded-md border border-ink-700 px-2 py-1 text-[12px] text-ink-300 hover:bg-ink-700">
+						<button className="rounded-md border border-ink-700 px-2 py-1 text-[12px] text-ink-300 transition-all duration-150 hover:border-ink-600 hover:bg-ink-800 active:scale-95">
 							{t("open_folder")}
 						</button>
 					</div>
@@ -308,37 +432,48 @@ function SectionContent({
 							<div className={label}>{t("auto_title")}</div>
 							<div className={desc}>{t("auto_title_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
-							defaultChecked
-							className="h-4 w-4 accent-accent-500"
-						/>
+						<Toggle defaultChecked aria-label={t("auto_title")} />
 					</div>
 				</div>
 			);
 		case "providers":
 			return (
 				<div>
-					{[
-						{ name: "DeepSeek", api: "deepseek", status: "connected" },
-						{ name: "Z.ai GLM", api: "zai-coding-cn", status: "connected" },
-						{
-							name: "Local (xh_local)",
-							api: "openai-completions",
-							status: "connected",
-						},
-					].map((p) => (
-						<div key={p.name} className={row}>
-							<div>
-								<div className={label}>{p.name}</div>
-								<div className={`font-mono ${desc}`}>{p.api}</div>
-							</div>
-							<span className="flex items-center gap-1.5 text-[11px] text-accent-400">
-								<span className="h-1.5 w-1.5 rounded-full bg-accent-400" />
-								{p.status}
-							</span>
+					<div className="flex items-center justify-between px-4 pt-2 pb-1">
+						<div className={desc}>{t("providers_auth_desc")}</div>
+						<button
+							onClick={onRefreshAuth}
+							className="flex items-center gap-1 rounded-md border border-ink-700 px-2 py-1 text-[11px] text-ink-300 transition-colors hover:bg-ink-700"
+						>
+							<IconRefresh size={11} /> {t("refresh")}
+						</button>
+					</div>
+					{Object.keys(authStatus).length === 0 ? (
+						<div className="px-4 py-3 text-[12px] text-ink-600">
+							{t("providers_empty")}
 						</div>
-					))}
+					) : (
+						Object.entries(authStatus).map(([name, status]) => (
+							<div key={name} className={row}>
+								<div>
+									<div className={label}>{name}</div>
+									<div className={`font-mono ${desc}`}>{name}</div>
+								</div>
+								<span
+									className={`flex items-center gap-1.5 text-[11px] ${
+										status === "ready" ? "text-accent-400" : "text-err-400"
+									}`}
+								>
+									<span
+										className={`h-1.5 w-1.5 rounded-full ${
+											status === "ready" ? "bg-accent-400" : "bg-err-400"
+										}`}
+									/>
+									{status === "ready" ? t("connected") : t("not_configured")}
+								</span>
+							</div>
+						))
+					)}
 				</div>
 			);
 		case "source-control":
@@ -349,32 +484,32 @@ function SectionContent({
 							<div className={label}>{t("default_branch")}</div>
 							<div className={desc}>{t("default_branch_desc")}</div>
 						</div>
-						<select className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none">
-							<option>main</option>
-							<option>dev</option>
-						</select>
+						<Select
+							value="main"
+							onChange={() => {}}
+							options={[
+								{ value: "main", label: "main" },
+								{ value: "dev", label: "dev" },
+							]}
+							ariaLabel={t("default_branch")}
+						/>
 					</div>
 					<div className={row}>
 						<div>
 							<div className={label}>{t("show_diffs_inline")}</div>
 							<div className={desc}>{t("show_diffs_inline_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
-							defaultChecked
-							className="h-4 w-4 accent-accent-500"
-						/>
+						<Toggle defaultChecked aria-label={t("show_diffs_inline")} />
 					</div>
 					<div className={row}>
 						<div>
 							<div className={label}>{t("wrap_long_lines")}</div>
 							<div className={desc}>{t("wrap_long_lines_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
+						<Toggle
 							checked={diffWrap}
-							onChange={(e) => onDiffWrapChange(e.target.checked)}
-							className="h-4 w-4 accent-accent-500"
+							onChange={onDiffWrapChange}
+							aria-label={t("wrap_long_lines")}
 						/>
 					</div>
 				</div>
@@ -394,14 +529,25 @@ function SectionContent({
 		case "about":
 			return (
 				<div className="px-4 py-6 text-center">
-					<div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-ink-700 bg-ink-850 text-[20px] font-medium text-ink-100">
-						π
+					<div className="mx-auto mb-3 h-11 w-11">
+						<img
+							src="/icon.svg"
+							alt=""
+							aria-hidden
+							className="h-11 w-11 select-none"
+						/>
 					</div>
 					<div className="text-[14px] font-medium text-ink-100">pi Desk</div>
 					<div className="mt-1 font-mono text-[11px] text-ink-500">v0.2.0</div>
 					<div className="mt-4 text-[11px] leading-relaxed text-ink-500">
 						A desktop GUI for the pi coding agent.
 					</div>
+				</div>
+			);
+		case "usage":
+			return (
+				<div className="p-4">
+					<UsageStats />
 				</div>
 			);
 		default:
@@ -412,17 +558,12 @@ function SectionContent({
 							<div className={label}>{t("language")}</div>
 							<div className={desc}>{t("language_desc")}</div>
 						</div>
-						<select
+						<Select
 							value={lang}
-							onChange={(e) => onLangChange(e.target.value as Lang)}
-							className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none"
-						>
-							{LANGS.map((l) => (
-								<option key={l.id} value={l.id}>
-									{l.label}
-								</option>
-							))}
-						</select>
+							onChange={(v) => onLangChange(v as Lang)}
+							options={LANGS.map((l) => ({ value: l.id, label: l.label }))}
+							ariaLabel={t("language")}
+						/>
 					</div>
 					<div className={row}>
 						<div>
@@ -438,11 +579,7 @@ function SectionContent({
 							<div className={label}>{t("launch_on_startup")}</div>
 							<div className={desc}>{t("launch_on_startup_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
-							defaultChecked
-							className="h-4 w-4 accent-accent-500"
-						/>
+						<Toggle defaultChecked aria-label={t("launch_on_startup")} />
 					</div>
 				</div>
 			);
@@ -453,9 +590,13 @@ function SectionContent({
  * Settings — hermes OverlaySplitLayout pattern: left nav rail + right content.
  * Full-screen overlay over the app. Static shell for now; real read/write
  * (cwd, theme, providers) lands in a later iteration.
+ *
+ * Root is a motion element so App's AnimatePresence can run the exit
+ * animation (backdrop fade + panel settle).
  */
 export function SettingsOverlay({
 	onClose,
+	initialSection,
 	cwd,
 	theme,
 	onThemeChange,
@@ -464,15 +605,30 @@ export function SettingsOverlay({
 	models,
 	currentModel,
 	onSelectModel,
+	autoCompaction,
+	onToggleCompaction,
+	autoRetry,
+	onToggleRetry,
+	authStatus,
+	onRefreshAuth,
 	diffWrap,
 	onDiffWrapChange,
 	lang,
 	onLangChange,
+	fontFamilyInterface,
+	onFontFamilyInterfaceChange,
+	fontFamilyCode,
+	onFontFamilyCodeChange,
+	fontSizeInterface,
+	onFontSizeInterfaceChange,
+	fontSizeCode,
+	onFontSizeCodeChange,
 }: Props): React.JSX.Element {
-	const [active, setActive] = useState<SectionId>("general");
+	const [active, setActive] = useState<SectionId>(initialSection ?? "general");
 	const [query, setQuery] = useState("");
 	const groups = ["App", "Workspace"];
 	useEscapeClose(true, onClose);
+	const reduce = useReducedMotion();
 
 	const q = query.trim().toLowerCase();
 	const visible = SECTIONS.filter(
@@ -481,11 +637,25 @@ export function SettingsOverlay({
 	const activeSection = SECTIONS.find((s) => s.id === active) ?? SECTIONS[0]!;
 
 	return (
-		<div
-			className="fixed inset-0 z-50 flex bg-black/60 backdrop-blur-sm"
+		<motion.div
+			initial={reduce ? false : { opacity: 0 }}
+			animate={{ opacity: 1 }}
+			exit={{ opacity: 0 }}
+			transition={{ duration: reduce ? 0 : 0.16 }}
+			/* No backdrop-blur: engine output may keep streaming under the
+			   overlay; a blurred scrim would re-composite the window per token. */
+			className="fixed inset-0 z-50 flex bg-black/70"
 			onClick={onClose}
 		>
-			<div
+			<motion.div
+				initial={reduce ? false : { opacity: 0, y: 14, scale: 0.98 }}
+				animate={{ opacity: 1, y: 0, scale: 1 }}
+				exit={reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.99 }}
+				transition={
+					reduce
+						? { duration: 0 }
+						: { type: "spring", stiffness: 420, damping: 36, mass: 0.9 }
+				}
 				className="m-auto flex h-[80%] w-[85%] max-w-[900px] overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
 				onClick={(e) => e.stopPropagation()}
 			>
@@ -503,8 +673,8 @@ export function SettingsOverlay({
 						</button>
 					</div>
 					{/* Search (t3code settingsSearch) */}
-					<div className="px-3 pb-2">
-						<div className="flex items-center gap-1.5 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 focus-within:border-ink-600">
+						<div className="px-3 pb-2">
+							<div className="flex items-center gap-1.5 rounded-md border border-ink-700 bg-ink-900 px-2 py-1">
 							<IconSearch size={12} className="shrink-0 text-ink-600" />
 							<input
 								value={query}
@@ -566,23 +736,45 @@ export function SettingsOverlay({
 							</button>
 						)}
 					</div>
-					<SectionContent
-						id={activeSection.id}
-						cwd={cwd}
-						theme={theme}
-						onThemeChange={onThemeChange}
-						workingStyle={workingStyle}
-						onWorkingStyleChange={onWorkingStyleChange}
-						models={models}
-						currentModel={currentModel}
-						onSelectModel={onSelectModel}
-						diffWrap={diffWrap}
-						onDiffWrapChange={onDiffWrapChange}
-						lang={lang}
-						onLangChange={onLangChange}
-					/>
+					{/* Section content crossfades on nav switch (state transition cue) */}
+					<motion.div
+						key={activeSection.id}
+						initial={reduce ? false : { opacity: 0, x: 8 }}
+						animate={{ opacity: 1, x: 0 }}
+						transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+					>
+						<SectionContent
+							id={activeSection.id}
+							cwd={cwd}
+							theme={theme}
+							onThemeChange={onThemeChange}
+							workingStyle={workingStyle}
+							onWorkingStyleChange={onWorkingStyleChange}
+							models={models}
+							currentModel={currentModel}
+							onSelectModel={onSelectModel}
+							autoCompaction={autoCompaction}
+							onToggleCompaction={onToggleCompaction}
+							autoRetry={autoRetry}
+							onToggleRetry={onToggleRetry}
+							authStatus={authStatus}
+							onRefreshAuth={onRefreshAuth}
+							diffWrap={diffWrap}
+							onDiffWrapChange={onDiffWrapChange}
+							lang={lang}
+							onLangChange={onLangChange}
+							fontFamilyInterface={fontFamilyInterface}
+							onFontFamilyInterfaceChange={onFontFamilyInterfaceChange}
+							fontFamilyCode={fontFamilyCode}
+							onFontFamilyCodeChange={onFontFamilyCodeChange}
+							fontSizeInterface={fontSizeInterface}
+							onFontSizeInterfaceChange={onFontSizeInterfaceChange}
+							fontSizeCode={fontSizeCode}
+							onFontSizeCodeChange={onFontSizeCodeChange}
+						/>
+					</motion.div>
 				</div>
-			</div>
-		</div>
+			</motion.div>
+		</motion.div>
 	);
 }

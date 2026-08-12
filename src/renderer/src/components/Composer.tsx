@@ -249,8 +249,15 @@ export function Composer({
 					onSelect={selectCommand}
 				/>
 
-				{/* Surface: rounded-20px like t3code */}
-				<div className="rounded-[20px] border border-ink-700 bg-ink-850 p-3 transition-colors shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_8px_24px_rgba(0,0,0,0.18)] focus-within:border-ink-600">
+				{/* Surface: rounded-20px. Border brightens to the accent when the
+				    draft is non-empty (canSend) — a content-readiness signal that
+				    ties the surface to its emerald Send button. The blinking caret
+				    remains the focus affordance; this is a separate ready-state. */}
+				<div
+					className={`rounded-[20px] border bg-ink-850 p-3 shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_8px_24px_rgba(0,0,0,0.18)] transition-colors duration-200 ${
+						canSend ? "border-accent-500/30" : "border-ink-700"
+					}`}
+				>
 					{/* Prompt editor */}
 					<textarea
 						value={draft}
@@ -267,7 +274,7 @@ export function Composer({
 						{/* Left: attach + project selector (ghost controls like t3code ComposerControl) */}
 						<div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
 							<button
-								className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
+								className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-ink-500 transition-all duration-150 hover:bg-ink-700 hover:text-ink-200 active:scale-95"
 								title="Attach files"
 							>
 								<IconPaperclip size={14} />
@@ -279,7 +286,7 @@ export function Composer({
 								ref={projectBtnRef}
 								onClick={toggleProjectMenu}
 								disabled={disabled}
-								className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200 disabled:cursor-not-allowed disabled:opacity-40"
+								className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-ink-500 transition-all duration-150 hover:bg-ink-700 hover:text-ink-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
 								title="Select project (working directory)"
 							>
 								<IconFolder size={14} className="text-ink-400" />
@@ -294,7 +301,7 @@ export function Composer({
 						<div className="flex shrink-0 items-center gap-1.5">
 							<button
 								onClick={onOpenModelPicker}
-								className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
+								className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-ink-500 transition-all duration-150 hover:bg-ink-700 hover:text-ink-200 active:scale-95"
 								title="Select model"
 							>
 								<IconBrain size={14} className="text-ink-400" />
@@ -307,7 +314,7 @@ export function Composer({
 							{running ? (
 								<button
 									onClick={onStop}
-									className="flex h-8 items-center gap-1.5 rounded-md bg-ink-100 px-2.5 text-[12px] font-medium text-ink-900 transition-colors hover:bg-ink-200"
+									className="flex h-8 items-center gap-1.5 rounded-md bg-err-500 px-2.5 text-[12px] font-medium text-ink-100 transition-all hover:bg-err-400 active:scale-[0.97]"
 									title="Stop"
 								>
 									<IconSquare size={13} fill="currentColor" />
@@ -316,9 +323,9 @@ export function Composer({
 								<button
 									disabled={!canSend}
 									onClick={handleSend}
-									className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-all ${
+									className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-all duration-150 ${
 										canSend
-											? "bg-ink-100 text-ink-900 hover:bg-ink-200 active:scale-[0.97]"
+											? "bg-accent-500 text-ink-950 hover:bg-accent-400 active:scale-[0.97]"
 											: "bg-ink-700 text-ink-500"
 									}`}
 									title="Send (Enter)"

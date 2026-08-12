@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { joinWithinRoot, resolveWithinRoot } from "./src/main/fs-path.ts";
+import { joinWithinRoot, resolveWithinRoot } from "../src/main/fs-path.ts";
 
 const ROOT = join("C:", "project", "app");
 

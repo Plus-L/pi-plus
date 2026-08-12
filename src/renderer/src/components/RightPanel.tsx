@@ -1,4 +1,5 @@
 import { memo, useState, useRef, useEffect } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
 	IconX,
 	IconFileDiff,
@@ -42,13 +43,11 @@ const TAB_ICON: Record<SurfaceKind, React.JSX.Element> = {
 	agents: <IconRobot size={13} />,
 };
 
-/** Tab label; diff tabs show the basename, truncated to 10 chars + ellipsis. */
+/** Tab label; CSS owns visual truncation while title retains the full path. */
 function tabTitle(tab: RightTab): string {
-	const raw =
-		tab.kind === "diff"
-			? ((tab.path ?? "diff").split(/[\\/]/).pop() ?? "diff")
-			: t(tab.kind);
-	return raw.length > 10 ? `${raw.slice(0, 10)}…` : raw;
+	return tab.kind === "diff"
+		? ((tab.path ?? "diff").split(/[\\/]/).pop() ?? "diff")
+		: t(tab.kind);
 }
 
 const PLACEHOLDER_BARS: {
@@ -105,6 +104,7 @@ export const RightPanel = memo(function RightPanel({
 	const active = tabs.find((t) => t.id === activeTab) ?? tabs[0];
 	const [addOpen, setAddOpen] = useState(false);
 	const addRef = useRef<HTMLDivElement>(null);
+	const reduce = useReducedMotion();
 
 	// Close the Add dropdown on outside click.
 	useEffect(() => {
@@ -125,13 +125,28 @@ export const RightPanel = memo(function RightPanel({
 					<div
 						key={t.id}
 						onClick={() => onActivate(t.id)}
-						className={`group flex cursor-pointer items-center gap-1.5 border-r border-ink-700/40 px-3 py-2 text-[11px] transition-colors ${
-							t.id === active?.id
-								? "bg-ink-900 text-ink-200 shadow-[inset_0_-1px_0_0_var(--color-accent-500)]"
-								: "text-ink-500 hover:text-ink-300"
-						}`}
-					>
-						<span className={t.id === active?.id ? "text-accent-400" : ""}>
+					className={`group relative flex cursor-pointer items-center gap-1.5 border-r border-ink-700/40 px-3 py-2 text-[11px] transition-colors ${
+						t.id === active?.id
+							? "bg-ink-900 text-ink-200"
+							: "text-ink-500 hover:text-ink-300"
+					}`}
+				>
+					{/* Active accent bar slides between tabs (transform-based) */}
+					{t.id === active?.id &&
+						(reduce ? (
+							<span className="absolute inset-x-0 bottom-0 h-[2px] bg-accent-500" />
+						) : (
+							<motion.span
+								layoutId="right-tab-accent"
+								className="absolute inset-x-0 bottom-0 h-[2px] bg-accent-500"
+								transition={{
+									type: "spring",
+									stiffness: 520,
+									damping: 42,
+								}}
+							/>
+						))}
+					<span className={t.id === active?.id ? "text-accent-400" : ""}>
 							{TAB_ICON[t.kind]}
 						</span>
 						<span
@@ -158,26 +173,39 @@ export const RightPanel = memo(function RightPanel({
 					>
 						<IconPlus size={12} /> {t("add")}
 					</button>
-					{addOpen && (
-						<div className="absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-lg border border-ink-700 bg-ink-850 py-1 shadow-[0_8px_32px_rgba(0,0,0,0.25)]">
-							<div className="px-3 pt-1 pb-1 text-[10px] font-medium tracking-widest text-ink-600 uppercase">
-								{t("surfaces")}
-							</div>
-							{PLACEHOLDER_BARS.map((b) => (
-								<button
-									key={b.kind}
-									onClick={() => {
-										setAddOpen(false);
-										onAddSurface(b.kind);
-									}}
-									className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] text-ink-300 transition-colors hover:bg-ink-700 hover:text-ink-100"
-								>
-									<span className="shrink-0 text-ink-500">{b.icon}</span>
-									{t(b.kind)}
-								</button>
-							))}
-						</div>
-					)}
+					<AnimatePresence>
+						{addOpen && (
+							<motion.div
+								initial={reduce ? false : { opacity: 0, y: -6, scale: 0.98 }}
+								animate={{ opacity: 1, y: 0, scale: 1 }}
+								exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.99 }}
+								transition={
+									reduce
+										? { duration: 0 }
+										: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+								}
+								style={{ transformOrigin: "100% 0" }}
+									className="surface-popover absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden py-1"
+							>
+								<div className="px-3 pt-1 pb-1 text-[10px] font-medium tracking-widest text-ink-600 uppercase">
+									{t("surfaces")}
+								</div>
+								{PLACEHOLDER_BARS.map((b) => (
+									<button
+										key={b.kind}
+										onClick={() => {
+											setAddOpen(false);
+											onAddSurface(b.kind);
+										}}
+										className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] text-ink-300 transition-colors hover:bg-ink-700 hover:text-ink-100"
+									>
+										<span className="shrink-0 text-ink-500">{b.icon}</span>
+										{t(b.kind)}
+									</button>
+								))}
+							</motion.div>
+						)}
+					</AnimatePresence>
 				</div>
 			</div>
 

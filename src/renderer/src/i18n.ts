@@ -76,6 +76,17 @@ const D: Record<string, { en: string; zh: string }> = {
 	language_desc: { en: "Interface language", zh: "界面语言" },
 	theme: { en: "Theme", zh: "主题" },
 	theme_desc: { en: "Color scheme for the app", zh: "应用配色方案" },
+	typography: { en: "Typography", zh: "字体排版" },
+	interface_font: { en: "Interface font", zh: "界面字体" },
+	interface_font_desc: {
+		en: "Font for labels, body text, and the rest of the UI",
+		zh: "标签、正文及界面其余部分的字体",
+	},
+	code_font: { en: "Code font", zh: "代码字体" },
+	code_font_desc: {
+		en: "Monospace font for code blocks and the terminal",
+		zh: "代码块与终端的等宽字体",
+	},
 	message_density: { en: "Message density", zh: "消息密度" },
 	message_density_desc: {
 		en: "How much tool detail to show by default",
@@ -170,6 +181,17 @@ const D: Record<string, { en: string; zh: string }> = {
 	changed_files: { en: "Changed Files", zh: "已更改文件" },
 	no_changed: { en: "No changed files", zh: "无更改文件" },
 	enter_url: { en: "Enter URL or search…", zh: "输入网址或搜索…" },
+	providers_auth_desc: {
+		en: "Whether each provider has credentials configured (pi auth check). The full /login flow is only available in the pi TUI.",
+		zh: "各 provider 是否已配置凭证(只读检测)。完整 /login 流程仅在 pi TUI 中可用。",
+	},
+	refresh: { en: "Refresh", zh: "刷新" },
+	providers_empty: {
+		en: "No providers loaded yet.",
+		zh: "尚未检测到 provider。",
+	},
+	connected: { en: "ready", zh: "已就绪" },
+	not_configured: { en: "not configured", zh: "未配置" },
 };
 
 /** Translate a key. Falls back to English, then to the key itself. */

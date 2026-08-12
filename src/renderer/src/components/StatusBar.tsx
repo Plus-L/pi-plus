@@ -5,8 +5,11 @@ import {
 	IconAlertTriangle,
 	IconCheck,
 	IconHelpCircle,
+	IconChartBar,
 } from "@tabler/icons-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
+import type { SessionStats } from "../env";
 
 export type EngineStatus = "idle" | "connecting" | "connected" | "error";
 
@@ -20,6 +23,8 @@ interface Props {
 	engineStatus: EngineStatus;
 	/** Context usage percent from getSessionStats(), or null when unavailable. */
 	contextUsage: number | null;
+	/** Full session stats for the /session-style detail popup. */
+	sessionStats?: SessionStats | null;
 	onRetry: () => void;
 	/** Shortcut hints shown in the help popup, e.g. [{ keys: "⌘N", label: "New session" }]. */
 	shortcuts: ShortcutHint[];
@@ -29,16 +34,26 @@ interface Props {
  * Bottom status bar — hermes StatusbarControls pattern: 32px bar,
  * left cluster + right cluster, 12px muted text. Engine state + context bar,
  * plus a help button (hermes IconHelpCircle) that pops up every shortcut.
+ *
+ * The context cluster is clickable: it opens a Usage popup mirroring pi's
+ * `/session` command (Claude Code `/stats`-style: messages, tool calls, token
+ * breakdown, cost, context window).
  */
 export function StatusBar({
 	engineStatus,
 	contextUsage,
+	sessionStats,
 	onRetry,
 	shortcuts,
 }: Props): React.JSX.Element {
 	const over90 = contextUsage !== null && contextUsage > 90;
 	const [helpOpen, setHelpOpen] = useState(false);
-	useEscapeClose(helpOpen, () => setHelpOpen(false));
+	const [usageOpen, setUsageOpen] = useState(false);
+	useEscapeClose(helpOpen || usageOpen, () => {
+		setHelpOpen(false);
+		setUsageOpen(false);
+	});
+	const reduce = useReducedMotion();
 
 	return (
 		<footer className="relative flex h-8 shrink-0 items-stretch justify-between gap-2 border-t border-ink-700/50 bg-ink-900 px-1.5 text-[12px] text-ink-500 select-none">
@@ -78,30 +93,53 @@ export function StatusBar({
 					</div>
 				)}
 
-				{/* Context usage bar */}
-				<div className="flex items-center gap-1.5 px-1.5">
-					<span className="hidden text-ink-600 md:inline">context</span>
+				{/* Context usage — click opens the usage popup (single entry point) */}
+				<button
+					type="button"
+					onClick={() => {
+						setUsageOpen((v) => !v);
+						setHelpOpen(false);
+					}}
+					className={`flex items-center gap-1.5 rounded-[6px] px-1.5 transition-colors hover:bg-ink-800 ${
+						usageOpen ? "bg-ink-800 text-accent-400" : "text-ink-500"
+					}`}
+					title="Session usage — click for details"
+					aria-label="Session usage"
+					aria-expanded={usageOpen}
+				>
+					<IconChartBar size={13} className={usageOpen ? "" : "text-ink-600"} />
 					<div className="h-[5px] w-16 overflow-hidden rounded-full bg-ink-700">
 						<div
-							className={`h-full rounded-full transition-all ${over90 ? "bg-err-500/80" : "bg-accent-500/80"}`}
+							className={`h-full rounded-full transition-[width] duration-500 ease-out ${over90 ? "bg-err-500/80" : "bg-accent-500/80"}`}
 							style={{
 								width: `${Math.min(100, Math.max(0, contextUsage ?? 0))}%`,
 							}}
 						/>
 					</div>
-					<span
-						className={`font-mono ${over90 ? "text-err-400" : "text-ink-500"}`}
-					>
+					<span className={`font-mono ${over90 ? "text-err-400" : ""}`}>
 						{contextUsage !== null ? `${Math.round(contextUsage)}%` : "–"}
 					</span>
-				</div>
+				</button>
+
+				<AnimatePresence>
+					{usageOpen && (
+						<UsagePopup
+							stats={sessionStats ?? null}
+							contextPercent={contextUsage}
+							reduce={reduce}
+						/>
+					)}
+				</AnimatePresence>
 			</div>
 
-			{/* Right cluster: help button + shortcut popup */}
+			{/* Right cluster: help button + popups */}
 			<div className="relative flex min-w-0 items-stretch gap-0.5">
 				<button
 					type="button"
-					onClick={() => setHelpOpen((v) => !v)}
+					onClick={() => {
+						setHelpOpen((v) => !v);
+						setUsageOpen(false);
+					}}
 					className={`flex items-center px-1.5 transition-colors hover:text-ink-200 ${
 						helpOpen ? "text-accent-400" : "text-ink-500"
 					}`}
@@ -111,14 +149,27 @@ export function StatusBar({
 					<IconHelpCircle size={14} />
 				</button>
 
-				{helpOpen && (
-					<>
-						{/* Invisible click-outside catcher */}
+				<AnimatePresence>
+					{(helpOpen || usageOpen) && (
 						<div
 							className="fixed inset-0 z-40"
-							onClick={() => setHelpOpen(false)}
+							onClick={() => {
+								setHelpOpen(false);
+								setUsageOpen(false);
+							}}
 						/>
-						<div
+					)}
+					{helpOpen && (
+						<motion.div
+							initial={reduce ? false : { opacity: 0, y: 6, scale: 0.98 }}
+							animate={{ opacity: 1, y: 0, scale: 1 }}
+							exit={reduce ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.99 }}
+							transition={
+								reduce
+									? { duration: 0 }
+									: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+							}
+							style={{ transformOrigin: "100% 100%" }}
 							className="absolute right-0 bottom-full mb-2 z-50 max-h-[70vh] w-72 overflow-y-auto rounded-[12px] border border-ink-700 bg-ink-900 p-1.5 shadow-[0_18px_44px_-18px_rgba(0,0,0,0.8),0_1px_0_rgba(255,255,255,0.04)_inset]"
 							onClick={(e) => e.stopPropagation()}
 						>
@@ -138,10 +189,183 @@ export function StatusBar({
 									</span>
 								</div>
 							))}
-						</div>
-					</>
-				)}
+						</motion.div>
+					)}
+				</AnimatePresence>
 			</div>
 		</footer>
+	);
+}
+
+/** Format token counts as compact K/M for display. */
+function fmtTokens(n: number | null | undefined): string {
+	if (n == null) return "–";
+	if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+	if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
+	return String(n);
+}
+
+/** A single stat tile: label + big value. */
+function Stat({
+	label,
+	value,
+	sub,
+}: {
+	label: string;
+	value: string;
+	sub?: string;
+}): React.JSX.Element {
+	return (
+		<div className="rounded-[8px] border border-ink-700/60 bg-ink-850/60 px-2.5 py-2">
+			<div className="text-[10px] uppercase tracking-[0.1em] text-ink-400">
+				{label}
+			</div>
+			<div className="mt-0.5 font-mono text-[14px] text-ink-100 tabular-nums">
+				{value}
+			</div>
+			{sub ? (
+				<div className="mt-0.5 font-mono text-[10px] text-ink-400">{sub}</div>
+			) : null}
+		</div>
+	);
+}
+
+/**
+ * Usage popup — mirrors pi's `/session` command. Live refreshes while open
+ * (parent re-fetches stats on engine events; the percent bar animates).
+ */
+function UsagePopup({
+	stats,
+	contextPercent,
+	reduce,
+}: {
+	stats: SessionStats | null;
+	contextPercent: number | null;
+	reduce: boolean | null;
+}): React.JSX.Element {
+	const tokens = stats?.tokens;
+	const ctx = stats?.contextUsage;
+	const haveTokens = !!tokens && (tokens.total > 0 || tokens.input > 0);
+	const cacheHit =
+		tokens && tokens.cacheRead + tokens.input > 0
+			? (tokens.cacheRead / (tokens.cacheRead + tokens.input)) * 100
+			: null;
+
+	return (
+		<motion.div
+			initial={reduce ? false : { opacity: 0, y: 6, scale: 0.98 }}
+			animate={{ opacity: 1, y: 0, scale: 1 }}
+			exit={reduce ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.99 }}
+			transition={
+				reduce
+					? { duration: 0 }
+					: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+			}
+			style={{ transformOrigin: "0% 100%" }}
+			className="absolute left-0 bottom-full mb-2 z-50 w-[320px] rounded-[12px] border border-ink-700 bg-ink-900 p-2.5 shadow-[0_18px_44px_-18px_rgba(0,0,0,0.8),0_1px_0_rgba(255,255,255,0.04)_inset]"
+			onClick={(e) => e.stopPropagation()}
+		>
+			{/* Header */}
+			<div className="flex items-baseline justify-between px-1 pb-2">
+				<span className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink-300">
+					Session usage
+				</span>
+				{stats?.sessionId ? (
+					<span className="font-mono text-[10px] text-ink-500">
+						{stats.sessionId.slice(0, 8)}
+					</span>
+				) : null}
+			</div>
+
+			{/* Context window — the headline number, mirrors the bar in the footer */}
+			<div className="mb-2 rounded-[8px] border border-ink-700/60 bg-ink-850/60 px-2.5 py-2.5">
+				<div className="flex items-baseline justify-between">
+					<span className="text-[10px] uppercase tracking-[0.1em] text-ink-400">
+						Context window
+					</span>
+					<span
+						className={`font-mono text-[12px] ${
+							(contextPercent ?? 0) > 90
+								? "text-err-400"
+								: (contextPercent ?? 0) > 70
+									? "text-warn-400"
+									: "text-ink-300"
+						}`}
+					>
+						{contextPercent !== null ? `${Math.round(contextPercent)}%` : "–"}
+					</span>
+				</div>
+				<div className="mt-2 h-[6px] overflow-hidden rounded-full bg-ink-700">
+					<div
+						className={`h-full rounded-full transition-[width] duration-500 ease-out ${
+							(contextPercent ?? 0) > 90 ? "bg-err-500/80" : "bg-accent-500/80"
+						}`}
+						style={{
+							width: `${Math.min(100, Math.max(0, contextPercent ?? 0))}%`,
+						}}
+					/>
+				</div>
+				<div className="mt-1.5 flex justify-between font-mono text-[10px] text-ink-400">
+					<span>{ctx?.tokens != null ? fmtTokens(ctx.tokens) : "–"} used</span>
+					<span>{fmtTokens(ctx?.contextWindow)} window</span>
+				</div>
+			</div>
+
+			{/* Token breakdown grid */}
+			{haveTokens ? (
+				<div className="mb-2 grid grid-cols-2 gap-1.5">
+					<Stat
+						label="Input"
+						value={fmtTokens(tokens!.input)}
+						sub={`${(tokens!.input / 1000).toFixed(1)}k prompt`}
+					/>
+					<Stat
+						label="Output"
+						value={fmtTokens(tokens!.output)}
+						sub={`${(tokens!.output / 1000).toFixed(1)}k gen`}
+					/>
+					<Stat
+						label="Cache read"
+						value={fmtTokens(tokens!.cacheRead)}
+						sub={cacheHit != null ? `${cacheHit.toFixed(0)}% hit` : undefined}
+					/>
+					<Stat label="Cache write" value={fmtTokens(tokens!.cacheWrite)} />
+				</div>
+			) : (
+				<div className="mb-2 rounded-[8px] border border-ink-700/40 bg-ink-850/40 px-2.5 py-3 text-center text-[11px] text-ink-400">
+					No token data yet for this session
+				</div>
+			)}
+
+			{/* Activity + cost row */}
+			<div className="mb-1 grid grid-cols-2 gap-1.5">
+				<Stat
+					label="Messages"
+					value={String(stats?.totalMessages ?? 0)}
+					sub={`${stats?.userMessages ?? 0} in · ${stats?.assistantMessages ?? 0} out`}
+				/>
+				<Stat
+					label="Tool calls"
+					value={String(stats?.toolCalls ?? 0)}
+					sub={
+						stats?.toolResults != null
+							? `${stats.toolResults} results`
+							: undefined
+					}
+				/>
+			</div>
+
+			{/* Cost footer */}
+			{(stats?.cost ?? 0) > 0 ? (
+				<div className="mt-1 flex items-center justify-between rounded-[8px] border border-ink-700/60 bg-ink-850/60 px-2.5 py-2">
+					<span className="text-[10px] uppercase tracking-[0.1em] text-ink-400">
+						Session cost
+					</span>
+					<span className="font-mono text-[13px] text-accent-300 tabular-nums">
+						${(stats?.cost ?? 0).toFixed(3)}
+					</span>
+				</div>
+			) : null}
+		</motion.div>
 	);
 }

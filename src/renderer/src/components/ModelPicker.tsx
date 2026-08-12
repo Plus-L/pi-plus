@@ -2,12 +2,13 @@ import { useState } from "react";
 import {
 	IconX,
 	IconSearch,
-	IconChevronDown,
 	IconBrain,
 	IconPlus,
 	IconCheck,
 } from "@tabler/icons-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
+import { Select } from "./Select";
 
 export interface ModelInfo {
 	provider: string;
@@ -60,6 +61,9 @@ function contextLabel(contextWindow: number): string {
  * Model picker dialog — hermes ModelPickerDialog pattern: a dialog with a
  * cmdk-style search box and provider-grouped model list. Adds a thinking
  * (effort) selector, mirroring the model + effort pairing.
+ *
+ * Mounted persistently so AnimatePresence can run the exit animation; the
+ * dialog body is a separate component so its search state resets per open.
  */
 export function ModelPicker({
 	open,
@@ -70,11 +74,37 @@ export function ModelPicker({
 	thinkingLevel,
 	onThinkingChange,
 	thinkingLevels,
-}: Props): React.JSX.Element | null {
-	const [search, setSearch] = useState("");
+}: Props): React.JSX.Element {
 	useEscapeClose(open, onClose);
 
-	if (!open) return null;
+	return (
+		<AnimatePresence>
+			{open && (
+				<ModelPickerDialog
+					onClose={onClose}
+					currentModel={currentModel}
+					onSelect={onSelect}
+					models={models}
+					thinkingLevel={thinkingLevel}
+					onThinkingChange={onThinkingChange}
+					thinkingLevels={thinkingLevels}
+				/>
+			)}
+		</AnimatePresence>
+	);
+}
+
+function ModelPickerDialog({
+	onClose,
+	currentModel,
+	onSelect,
+	models,
+	thinkingLevel,
+	onThinkingChange,
+	thinkingLevels,
+}: Omit<Props, "open">): React.JSX.Element {
+	const [search, setSearch] = useState("");
+	const reduce = useReducedMotion();
 
 	const q = search.trim().toLowerCase();
 	const providers = new Set(models.map((m) => m.provider));
@@ -83,11 +113,26 @@ export function ModelPicker({
 		currentModel;
 
 	return (
-		<div
-			className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+		<motion.div
+			initial={reduce ? false : { opacity: 0 }}
+			animate={{ opacity: 1 }}
+			exit={{ opacity: 0 }}
+			transition={{ duration: reduce ? 0 : 0.16 }}
+			/* No backdrop-blur: the transcript keeps streaming under an open
+			   modal, and a blurred scrim would re-composite the whole window on
+			   every token. A 70% scrim reads the same at zero repaint cost. */
+			className="fixed inset-0 z-50 flex items-center justify-center bg-black/70"
 			onClick={onClose}
 		>
-			<div
+			<motion.div
+				initial={reduce ? false : { opacity: 0, y: 12, scale: 0.97 }}
+				animate={{ opacity: 1, y: 0, scale: 1 }}
+				exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
+				transition={
+					reduce
+						? { duration: 0 }
+						: { type: "spring", stiffness: 480, damping: 38, mass: 0.9 }
+				}
 				className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
 				onClick={(e) => e.stopPropagation()}
 			>
@@ -186,23 +231,15 @@ export function ModelPicker({
 						<div className="flex items-center gap-2">
 							<IconBrain size={13} className="text-ink-500" />
 							<span className="text-[12px] text-ink-300">Thinking effort</span>
-							<div className="relative">
-								<select
-									value={thinkingLevel}
-									onChange={(e) => onThinkingChange(e.target.value)}
-									className="appearance-none rounded-md border border-ink-700 bg-ink-900 py-1 pr-6 pl-2 text-[12px] text-ink-200 outline-none hover:border-ink-600"
-								>
-									{thinkingLevels.map((l) => (
-										<option key={l} value={l}>
-											{THINKING_LABEL[l] ?? l}
-										</option>
-									))}
-								</select>
-								<IconChevronDown
-									size={11}
-									className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-ink-500"
-								/>
-							</div>
+							<Select
+								value={thinkingLevel}
+								onChange={onThinkingChange}
+								options={thinkingLevels.map((l) => ({
+									value: l,
+									label: THINKING_LABEL[l] ?? l,
+								}))}
+								ariaLabel="Thinking effort"
+							/>
 						</div>
 						<button className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200">
 							<IconPlus size={12} /> Add provider
@@ -212,7 +249,7 @@ export function ModelPicker({
 						{THINKING_DESC[thinkingLevel] ?? ""}
 					</div>
 				</div>
-			</div>
-		</div>
+			</motion.div>
+		</motion.div>
 	);
 }

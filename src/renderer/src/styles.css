@@ -55,7 +55,8 @@
 	--color-ink-200: var(--ink-200);
 	--color-ink-100: var(--ink-100);
 
-	--color-accent-300: var(--accent-300);
+		--color-accent-200: var(--accent-200);
+		--color-accent-300: var(--accent-300);
 	--color-accent-400: var(--accent-400);
 	--color-accent-500: var(--accent-500);
 	--color-accent-600: var(--accent-600);
@@ -67,6 +68,35 @@
 	--color-err-500: var(--err-500);
 	--color-warn-400: var(--warn-400);
 }
+
+/* ------------------------------------------------------------------
+   Text size scale
+   `--font-scale` multiplies every px text utility below. It is set from
+   JS (fonts.ts applyTypography) as the Interface font-size ÷ a 12px body
+   baseline, defaulting to ~1.17 (interface 14px). These rules are
+   UNLAYERED, so they beat Tailwind v4's @layer utilities and become the
+   single lever the Interface size preference controls. Sizes outside the
+   body-text range (rare display sizes like 28/38px) are intentionally
+   left unscaled.
+   `--font-size-code` is the absolute code size (default 13px), consumed
+   directly by code surfaces (Markdown <pre>, terminal) so it is
+   independent of the Interface scale.
+   ------------------------------------------------------------------ */
+:root {
+	--font-scale: 1.1667;
+	--font-size-code: 13px;
+}
+
+.text-\[8px\] { font-size: calc(8px * var(--font-scale)); }
+.text-\[9px\] { font-size: calc(9px * var(--font-scale)); }
+.text-\[10px\] { font-size: calc(10px * var(--font-scale)); }
+.text-\[10\.5px\] { font-size: calc(10.5px * var(--font-scale)); }
+.text-\[11px\] { font-size: calc(11px * var(--font-scale)); }
+.text-\[12px\] { font-size: calc(12px * var(--font-scale)); }
+.text-\[13px\] { font-size: calc(13px * var(--font-scale)); }
+.text-\[14px\] { font-size: calc(14px * var(--font-scale)); }
+.text-\[15px\] { font-size: calc(15px * var(--font-scale)); }
+.text-\[16px\] { font-size: calc(16px * var(--font-scale)); }
 
 /* ------------------------------------------------------------------
    Theme: Midnight (default, cool dark · emerald)
@@ -86,8 +116,9 @@
 	--ink-200: #dfe4ea; /* strong text */
 	--ink-100: #f2f4f7; /* headings */
 
-	/* Single accent (emerald) */
-	--accent-300: #6ee7b7;
+		/* Single accent (emerald) */
+		--accent-200: #a7f3d0;
+		--accent-300: #6ee7b7;
 	--accent-400: #34d399;
 	--accent-500: #10b981;
 	--accent-600: #059669;
@@ -117,7 +148,8 @@
 	--ink-200: #2b3038; /* strong text */
 	--ink-100: #181b20; /* headings */
 
-	--accent-300: #34d399;
+		--accent-200: #6ee7b7;
+		--accent-300: #34d399;
 	--accent-400: #10b981;
 	--accent-500: #059669;
 	--accent-600: #047857;
@@ -146,7 +178,8 @@
 	--ink-200: #e2ddd2; /* strong text */
 	--ink-100: #f5f2ec; /* headings */
 
-	--accent-300: #f5c2a3;
+		--accent-200: #f8d4bc;
+		--accent-300: #f5c2a3;
 	--accent-400: #eea176;
 	--accent-500: #d97757; /* terracotta */
 	--accent-600: #c15f3c;
@@ -175,8 +208,9 @@
 	--ink-200: #e7e7e7; /* strong text */
 	--ink-100: #ffffff; /* headings */
 
-	/* Single accent (VS Code blue) */
-	--accent-300: #7fd1ff;
+		/* Single accent (VS Code blue) */
+		--accent-200: #b5e4ff;
+		--accent-300: #7fd1ff;
 	--accent-400: #4fc1ff;
 	--accent-500: #1f9cf0;
 	--accent-600: #0e8cd0;
@@ -205,7 +239,8 @@
 	--ink-200: #332e26; /* strong text */
 	--ink-100: #1f1c17; /* headings */
 
-	--accent-300: #eea176;
+		--accent-200: #f8d4bc;
+		--accent-300: #eea176;
 	--accent-400: #d97757;
 	--accent-500: #c15f3c;
 	--accent-600: #a54e2f;
@@ -240,11 +275,54 @@ body {
 	color: var(--ink-100);
 }
 
-/* Keyboard focus: quiet accent ring, never the browser default */
-:focus-visible {
+/* Keyboard focus: quiet accent ring, never the browser default.
+   Editable fields (input/textarea/select/contenteditable) carry a
+   caret as their focus affordance, so they opt out — a ring there
+   is redundant highlight. This rule is unlayered, so it overrides
+   Tailwind's `outline-none` utility; the :not() keeps it off fields. */
+:focus-visible:not(input):not(textarea):not(select):not([contenteditable]) {
 	outline: 1.5px solid color-mix(in srgb, var(--accent-400) 55%, transparent);
 	outline-offset: 2px;
 	border-radius: 4px;
+}
+
+/* Shared surface hierarchy: controls stay compact; menus and dialogs use the
+   same opaque elevated surface to remain legible above live transcript work. */
+.surface-popover {
+	border: 1px solid var(--ink-700);
+	border-radius: 12px;
+	background: var(--ink-850);
+	box-shadow: 0 14px 36px rgb(0 0 0 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.025);
+}
+
+.surface-dialog {
+	border: 1px solid var(--ink-700);
+	border-radius: 12px;
+	background: var(--ink-900);
+	box-shadow: 0 18px 44px rgb(0 0 0 / 0.24), inset 0 1px 0 rgb(255 255 255 / 0.025);
+}
+
+.control-icon {
+	display: flex;
+	height: 28px;
+	width: 28px;
+	align-items: center;
+	justify-content: center;
+	border-radius: 6px;
+	color: var(--ink-500);
+	transition: color 150ms, background-color 150ms, transform 150ms;
+}
+.control-icon:hover {
+	background: var(--ink-700);
+	color: var(--ink-200);
+}
+.control-icon:active {
+	transform: scale(0.95);
+}
+
+/* Text fields keep a quiet but reliable keyboard focus boundary. */
+.field-surface:focus-within {
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-400) 58%, transparent);
 }
 
 /* Motion safety: respect reduced-motion */
@@ -275,6 +353,17 @@ body {
 }
 *::-webkit-scrollbar-track {
 	background: transparent;
+}
+
+/* Number inputs: drop the OS spinner (clashes with the dark theme). Arrow
+   keys still step the value when focused, so the control stays functional. */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+	-webkit-appearance: none;
+	margin: 0;
+}
+input[type="number"] {
+	-moz-appearance: textfield;
 }
 
 /* Syntax highlighting — themed .hljs tokens (highlight.js). Uses CSS vars
@@ -333,36 +422,10 @@ body {
 	font-weight: 600;
 }
 
-/* Working indicator — pixel π+ rainbow wave. `--wave` advances 0→360
-   linearly, so the per-pixel hsl hue (var(--wave) + column*step) sweeps
-   left→right and wraps seamlessly, like keyboard wave lighting. The global
-   reduced-motion media query above freezes all of these. */
-@keyframes pi-wave {
-	from {
-		--wave: 0;
-	}
-	to {
-		--wave: 360;
-	}
-}
-.pi-pixel {
-	--wave: 0;
-	animation: pi-wave 3s linear infinite;
-}
-
-@keyframes pi-plus-blink {
-	0%,
-	100% {
-		opacity: 1;
-	}
-	50% {
-		opacity: 0.15;
-	}
-}
-.pi-plus-blink {
-	animation: pi-plus-blink 1.1s ease-in-out infinite;
-}
-
+/* Working indicator: the Pixel π+ style animates per-cell in JS
+   (meteor shower, see WorkingIndicator.tsx); shared keyframes below serve
+   the dots / ready-halo styles. The global reduced-motion media query
+   above freezes all of these. */
 @keyframes pi-dot {
 	0%,
 	100% {
@@ -376,23 +439,6 @@ body {
 }
 .pi-dot {
 	animation: pi-dot 1s ease-in-out infinite;
-}
-
-/* Ready-state halo: slow expanding ping ring behind the live status dot.
-   The global reduced-motion media query above freezes it. */
-@keyframes pi-ping {
-	0% {
-		transform: scale(1);
-		opacity: 0.55;
-	}
-	75%,
-	100% {
-		transform: scale(2.2);
-		opacity: 0;
-	}
-}
-.pi-ping {
-	animation: pi-ping 2.2s ease-out infinite;
 }
 
 /* Ambient depth for the home surface: one slow, near-invisible

@@ -15,7 +15,25 @@ export interface AvailableModel {
 	contextWindow: number;
 }
 
+/** Token totals across the whole session (input/output/cache, cumulative). */
+export interface SessionTokenTotals {
+	input: number;
+	output: number;
+	cacheRead: number;
+	cacheWrite: number;
+	total: number;
+}
+
 export interface SessionStats {
+	sessionId?: string;
+	sessionFile?: string;
+	userMessages?: number;
+	assistantMessages?: number;
+	toolCalls?: number;
+	toolResults?: number;
+	totalMessages?: number;
+	tokens?: SessionTokenTotals;
+	cost?: number;
 	contextUsage?: {
 		percent: number | null;
 		tokens: number | null;
@@ -30,9 +48,54 @@ export interface RpcCommandInfo {
 	source: "extension" | "prompt" | "skill";
 }
 
+export type UsageRange = "7d" | "30d" | "all";
+
+export interface UsageDayBucket {
+	/** YYYY-MM-DD (local). */
+	date: string;
+	messages: number;
+	tokens: number;
+	cost: number;
+}
+
+export interface UsageProjectBucket {
+	cwd: string;
+	label: string;
+	sessions: number;
+	messages: number;
+	tokens: number;
+	cost: number;
+}
+
+export interface UsageModelBucket {
+	key: string;
+	provider: string;
+	model: string;
+	messages: number;
+	tokens: number;
+	cost: number;
+}
+
+/** Aggregated usage across all persisted sessions (Claude Code /stats style). */
+export interface UsageStats {
+	range: UsageRange;
+	/** Headline totals — scoped to `range`. */
+	totalSessions: number;
+	totalMessages: number;
+	totalTokens: number;
+	totalCost: number;
+	/** Fixed 90-day window (oldest→newest, gap-filled), always all-time. */
+	days: UsageDayBucket[];
+	projects: UsageProjectBucket[];
+	models: UsageModelBucket[];
+}
+
 /** Matches the api object exposed in src/preload/index.ts. */
 export interface PiDockApi {
-	start: (cwd: string) => Promise<unknown>;
+	start: (tabId: string, cwd: string) => Promise<unknown>;
+	setActiveEngine: (tabId: string) => Promise<unknown>;
+	stopEngine: (tabId: string) => Promise<unknown>;
+	pathExists: (p: string) => Promise<boolean>;
 	getHomeDir: () => Promise<string>;
 	prompt: (message: string) => Promise<unknown>;
 	steer: (message: string) => Promise<unknown>;
@@ -42,15 +105,23 @@ export interface PiDockApi {
 	getState: () => Promise<unknown>;
 	getMessages: () => Promise<unknown>;
 	getSessionStats: () => Promise<SessionStats>;
+	getUsageStats: (range: UsageRange) => Promise<UsageStats>;
 	listSessions: () => Promise<
 		Array<{ path: string; name: string; updatedAt: number }>
 	>;
 	listAllSessions: () => Promise<SessionInfo[]>;
+	deleteSession: (path: string) => Promise<{ ok: boolean; error?: string }>;
+	deleteProject: (cwd: string) => Promise<{ ok: boolean; error?: string }>;
 	switchSession: (sessionPath: string) => Promise<unknown>;
 	getAvailableModels: () => Promise<AvailableModel[]>;
 	setModel: (provider: string, modelId: string) => Promise<unknown>;
 	getAvailableThinkingLevels: () => Promise<string[]>;
 	setThinkingLevel: (level: string) => Promise<unknown>;
+	setAutoCompaction: (enabled: boolean) => Promise<unknown>;
+	setAutoRetry: (enabled: boolean) => Promise<unknown>;
+	authCheck: (
+		provider: string,
+	) => Promise<{ ok: true; status?: string } | { ok: false; error?: string }>;
 	openPath: (path: string) => Promise<string>;
 	selectDirectory: () => Promise<string | null>;
 	readFile: (
@@ -62,7 +133,9 @@ export interface PiDockApi {
 	minimizeWindow: () => void;
 	toggleMaximizeWindow: () => void;
 	closeWindow: () => void;
-	onEvent: (listener: (event: JsonAgentSessionEvent) => void) => () => void;
+	onEvent: (
+		listener: (e: { tabId: string; event: JsonAgentSessionEvent }) => void,
+	) => () => void;
 	// Right-panel surfaces: PTY / filesystem / git.
 	ptySpawn: (cwd: string) => Promise<{ ok: boolean; error?: string }>;
 	ptyInput: (data: string) => void;
@@ -92,6 +165,42 @@ export interface PiDockApi {
 	gitStatus: () => Promise<
 		{ ok: true; status: Record<string, string> } | { ok: false; error: string }
 	>;
+	gitInfo: () => Promise<
+		| {
+				ok: true;
+				isRepo: true;
+				branch: string | null;
+				upstream: string | null;
+				ahead: number;
+				changes: number;
+				hasRemote: boolean;
+		  }
+		| {
+				ok: false;
+				isRepo: false;
+				branch: null;
+				upstream: null;
+				ahead: 0;
+				changes: 0;
+				hasRemote: false;
+				error: string;
+		  }
+	>;
+	gitRun: (
+		action: "commit" | "push" | "pull" | "checkout-branch",
+		payload?: { message?: string; name?: string },
+	) => Promise<{ ok: true } | { ok: false; error: string }>;
+	gitCommitMessage: () => Promise<
+		{ ok: true; message: string } | { ok: false; error: string }
+	>;
+	gitOpenPr: () => Promise<
+		{ ok: true; url: string | null } | { ok: false; error: string }
+	>;
+	probeCommand: (cmd: "code" | "cursor" | "gh") => Promise<{ ok: boolean }>;
+	openEditor: (
+		editor: "code" | "cursor",
+		cwd: string,
+	) => Promise<{ ok: boolean; error?: string }>;
 	browserCapture: (
 		wcId: number,
 	) => Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }>;

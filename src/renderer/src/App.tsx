@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconArrowDown, IconX } from "@tabler/icons-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
 	SessionSidebarMemo,
 	type SessionInfo,
@@ -16,7 +17,9 @@ import {
 } from "./components/RightPanel";
 import { StatusBar, type EngineStatus } from "./components/StatusBar";
 import { HomePage } from "./components/HomePage";
-import { SettingsOverlay } from "./components/SettingsOverlay";
+import { UsageStats } from "./components/UsageStats";
+import { EmptyHero } from "./components/EmptyHero";
+import { SettingsOverlay, type SectionId } from "./components/SettingsOverlay";
 import { ModelPicker, type ModelInfo } from "./components/ModelPicker";
 import { ResizablePanel } from "./components/ResizablePanel";
 import {
@@ -30,6 +33,13 @@ import {
 } from "./transcript";
 import type { SessionStats, RpcCommandInfo } from "./env";
 import { applyTheme, loadTheme, type ThemeId } from "./themes";
+import {
+	applyTypography,
+	loadFontFamilyCode,
+	loadFontFamilyInterface,
+	loadFontSizeCode,
+	loadFontSizeInterface,
+} from "./fonts";
 import {
 	loadWorkingStyle,
 	saveWorkingStyle,
@@ -52,12 +62,16 @@ interface ConversationTab {
 	id: string;
 	title: string;
 	sessionPath: string | null; // null = brand-new / unsaved tab
+	cwd: string; // project dir this tab's engine runs in
 	transcript: TranscriptState;
 	input: string;
 	/** True while the session is being created/switched — shows the "pi Initializing…" animation. */
 	initializing?: boolean;
 	/** Brand-new tab (new session): stays on Home, unbound, until its first prompt. */
 	fresh?: boolean;
+	/** This tab's engine is mid-turn (per-tab, so a background tab can run while
+	 *  you view another). Drives the working indicator + the global `running`. */
+	running?: boolean;
 }
 
 let tabSeq = 0;
@@ -108,16 +122,21 @@ export default function App(): React.JSX.Element {
 	const [lang, setLangState] = useState<Lang>(
 		() => (localStorage.getItem("pi-plus:lang") as Lang) || "en",
 	);
+	const [fontFamilyInterface, setFontFamilyInterface] = useState(
+		loadFontFamilyInterface,
+	);
+	const [fontFamilyCode, setFontFamilyCode] = useState(loadFontFamilyCode);
+	const [fontSizeInterface, setFontSizeInterface] = useState(
+		loadFontSizeInterface,
+	);
+	const [fontSizeCode, setFontSizeCode] = useState(loadFontSizeCode);
 	useEffect(() => {
 		setLang(lang);
 		localStorage.setItem("pi-plus:lang", lang);
 	}, [lang]);
-	const [cwd, setCwd] = useState(loadCwd);
 	const [recentDirs, setRecentDirs] = useState<string[]>(loadRecent);
 	const [engineStatus, setEngineStatus] = useState<EngineStatus>("idle");
 	const [engineError, setEngineError] = useState<string | null>(null);
-
-	const [running, setRunning] = useState(false);
 
 	const [models, setModels] = useState<ModelInfo[]>([]);
 	const [model, setModel] = useState("");
@@ -131,7 +150,18 @@ export default function App(): React.JSX.Element {
 		"xhigh",
 		"max",
 	]);
-	const [contextUsage, setContextUsage] = useState<number | null>(null);
+	// Engine toggles. autoRetry has no RPC getter, so it starts optimistic
+	// (true) and is only corrected by the user toggling it. ponytail: no
+	// read-back for auto-retry; if pi ever adds one, load it in refreshModels.
+	const [autoCompaction, setAutoCompaction] = useState(true);
+	const [autoRetry, setAutoRetry] = useState(true);
+	// Per-provider auth status from `pi auth check` (read-only; the full /login
+	// flow is interactive-only and not reachable via RPC).
+	const [authStatus, setAuthStatus] = useState<
+		Record<string, "ready" | "not_ready" | "invalid">
+	>({});
+	const [sessionStats, setSessionStats] = useState<SessionStats | null>(null);
+	const contextUsage = sessionStats?.contextUsage?.percent ?? null;
 
 	const [sessions, setSessions] = useState<SessionInfo[]>([]);
 	const [commands, setCommands] = useState<RpcCommandInfo[]>([]);
@@ -144,9 +174,14 @@ export default function App(): React.JSX.Element {
 	const transcript = activeTab?.transcript ?? createTranscriptState();
 	const input = activeTab?.input ?? "";
 	const currentSession = activeTab?.sessionPath ?? null;
+	// Per-tab engines: the active tab's project + run state ARE the app's
+	// cwd + running. Switching tabs re-derives these for free — no restart.
+	const cwd = activeTab?.cwd ?? loadCwd();
+	const running = activeTab?.running ?? false;
 
 	const [modelPickerOpen, setModelPickerOpen] = useState(false);
 	const [settingsOpen, setSettingsOpen] = useState(false);
+	const [settingsSection, setSettingsSection] = useState<string>("general");
 
 	const [leftCollapsed, setLeftCollapsed] = useState(false);
 	const [rightCollapsed, setRightCollapsed] = useState(true);
@@ -154,6 +189,7 @@ export default function App(): React.JSX.Element {
 	const [activeRightTab, setActiveRightTab] = useState<string | null>(null);
 
 	const [showJumpPill, setShowJumpPill] = useState(false);
+	const reduceMotion = useReducedMotion();
 
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const startedRef = useRef(false);
@@ -199,11 +235,51 @@ export default function App(): React.JSX.Element {
 	}
 
 	function closeTab(id: string): void {
+		// Stop this tab's own engine (each tab owns a pi process).
+		void window.pi?.stopEngine(id);
 		setTabs((prev) => {
 			const next = prev.filter((t) => t.id !== id);
 			if (activeTabIdRef.current === id) {
 				const fallback = next[next.length - 1] ?? null;
 				setActiveTabId(fallback?.id ?? null);
+				// Re-activate the now-focused tab's engine (no spawn — just swap).
+				if (fallback) void activateTabEngine(fallback.id);
+			}
+			return next;
+		});
+	}
+
+	/** Batch-close tabs from the tab-strip context menu. `keepId` survives.
+	 *  Mirrors closeTab: stop each doomed tab's engine, then activate the
+	 *  survivor (or re-activate keepId if the active tab was among the doomed). */
+	function closeTabs(mode: "others" | "right" | "all", keepId: string): void {
+		setTabs((prev) => {
+			const idx = prev.findIndex((t) => t.id === keepId);
+			if (idx === -1) return prev;
+			let doomed: ConversationTab[];
+			switch (mode) {
+				case "others":
+					doomed = prev.filter((t) => t.id !== keepId);
+					break;
+				case "right":
+					doomed = prev.slice(idx + 1);
+					break;
+				case "all":
+					doomed = prev;
+					break;
+			}
+			const doomedIds = new Set(doomed.map((t) => t.id));
+			for (const t of doomed) void window.pi?.stopEngine(t.id);
+			const next = prev.filter((t) => !doomedIds.has(t.id));
+			if (mode === "all") {
+				// No survivor: clear active, the empty-state path opens a fresh tab.
+				setActiveTabId(null);
+				return next;
+			}
+			// If the active tab was doomed, fall back to the keeper.
+			if (doomedIds.has(activeTabIdRef.current ?? "")) {
+				setActiveTabId(keepId);
+				void activateTabEngine(keepId);
 			}
 			return next;
 		});
@@ -281,10 +357,13 @@ export default function App(): React.JSX.Element {
 			const st = state as {
 				model?: { provider?: string; id?: string };
 				thinkingLevel?: string;
+				autoCompactionEnabled?: boolean;
 			} | null;
 			if (st?.model?.provider && st.model.id)
 				setModel(`${st.model.provider}/${st.model.id}`);
 			if (st?.thinkingLevel) setThinkingLevel(st.thinkingLevel);
+			if (typeof st?.autoCompactionEnabled === "boolean")
+				setAutoCompaction(st.autoCompactionEnabled);
 		} catch {
 			/* ignore */
 		}
@@ -293,13 +372,24 @@ export default function App(): React.JSX.Element {
 	async function refreshStats(): Promise<void> {
 		try {
 			const s = (await window.pi.getSessionStats()) as SessionStats | null;
-			setContextUsage(s?.contextUsage?.percent ?? null);
+			setSessionStats(s ?? null);
 		} catch {
-			setContextUsage(null);
+			setSessionStats(null);
 		}
 	}
 
-	async function startEngine(cwdArg: string): Promise<void> {
+	/** Spawn an independent engine for one tab in `cwd`, make it active, and
+	 *  refresh its config/stats. Each tab owns its own pi process.
+	 *
+	 *  `fresh`: start a brand-new session instead of resuming the project's
+	 *  most-recent one. pi's RPC process resumes the latest session on boot,
+	 *  so WITHOUT this every new tab in the same project would share one
+	 *  session file and show identical content — the multi-tab content bug. */
+	async function spawnEngineForTab(
+		tabId: string,
+		cwdArg: string,
+		fresh = false,
+	): Promise<void> {
 		// Bare-browser preview: no window.pi, render UI without an engine.
 		if (!window.pi) {
 			setEngineStatus("idle");
@@ -309,8 +399,11 @@ export default function App(): React.JSX.Element {
 		setEngineError(null);
 		try {
 			const resolved = cwdArg === "~" ? await window.pi.getHomeDir() : cwdArg;
-			await window.pi.start(resolved);
-			setCwd(resolved);
+			await window.pi.start(tabId, resolved);
+			// Each tab must own its own session: pi resumes the project's latest
+			// session on boot, so a fresh tab needs an explicit newSession() or it
+			// would bind to a sibling tab's session (same content across tabs).
+			if (fresh) await window.pi.newSession();
 			try {
 				localStorage.setItem(CWD_KEY, resolved);
 			} catch {
@@ -330,11 +423,48 @@ export default function App(): React.JSX.Element {
 		}
 	}
 
-	// Preload the engine on mount — no Start button (DESIGN.md §5).
+	/** Make an existing tab's engine the active one (tab switch — no spawn, no
+	 *  restart) and re-fetch its config/stats so the UI reflects it. */
+	async function activateTabEngine(tabId: string): Promise<void> {
+		if (!window.pi) return;
+		window.pi.setActiveEngine(tabId);
+		// The target engine is registered (= spawned successfully), so it's
+		// connected; clear any error a sibling tab's failed spawn left on the
+		// global status. ponytail: engineStatus is global, not per-tab — if a
+		// tab's engine dies silently after spawn this can briefly read stale; a
+		// dead engine resurfaces its error on the next op.
+		setEngineStatus("connected");
+		setEngineError(null);
+		await Promise.all([refreshModels(), refreshStats(), refreshCommands()]);
+	}
+
+	/** Retry the active tab's engine (error banner / status bar). */
+	function handleRetry(): void {
+		const id = activeTab?.id;
+		const dir = activeTab?.cwd ?? loadCwd();
+		if (id) void spawnEngineForTab(id, dir);
+	}
+
+	// Preload the engine on mount — open the first (fresh) tab in the saved
+	// project and spawn its engine. Each tab owns its own pi process, so the
+	// initial tab is just the first engine, shown on Home until first prompt.
 	useEffect(() => {
 		if (startedRef.current) return;
 		startedRef.current = true;
-		void startEngine(loadCwd());
+		const initialCwd = loadCwd();
+		const id = openOrFocusTab(() => ({
+			title: "New session",
+			sessionPath: null,
+			cwd: initialCwd,
+			transcript: createTranscriptState(),
+			input: "",
+			initializing: true,
+			fresh: true,
+		}));
+		if (id)
+			void spawnEngineForTab(id, initialCwd, true).then(() =>
+				patchTab(id, { initializing: false }),
+			);
 	}, []);
 
 	// Apply + persist the active theme on the document root.
@@ -351,6 +481,16 @@ export default function App(): React.JSX.Element {
 	useEffect(() => {
 		localStorage.setItem("pi-plus:diff-wrap", String(diffWrap));
 	}, [diffWrap]);
+
+	// Apply + persist typography (interface + code families and px sizes).
+	useEffect(() => {
+		applyTypography(
+			fontFamilyInterface,
+			fontFamilyCode,
+			fontSizeInterface,
+			fontSizeCode,
+		);
+	}, [fontFamilyInterface, fontFamilyCode, fontSizeInterface, fontSizeCode]);
 
 	// App-level keyboard shortcuts (mirror pi TUI app commands). Registered
 	// once; reads latest values via refs so handlers stay fresh. Ignored while
@@ -388,16 +528,16 @@ export default function App(): React.JSX.Element {
 		return () => window.removeEventListener("keydown", onKey);
 	}, []);
 
-	// Subscribe to agent events -> drive the active tab's transcript + running.
-	// Guarded: window.pi exists only inside Electron (injected by preload);
-	// a bare-browser preview of the renderer should still render the UI.
+	// Subscribe to agent events -> route each to its owning tab's transcript +
+	// running flag (tagged with the source tab id, so a background tab can
+	// generate while you view another). Guarded: window.pi exists only inside
+	// Electron; a bare-browser preview should still render the UI.
 	useEffect(() => {
 		if (!window.pi) return;
-		const unsub = window.pi.onEvent((event) => {
-			setTabs((prev) => {
-				const id = activeTabIdRef.current;
-				return prev.map((t) => {
-					if (t.id !== id) return t;
+		const unsub = window.pi.onEvent(({ tabId, event }) => {
+			setTabs((prev) =>
+				prev.map((t) => {
+					if (t.id !== tabId) return t;
 					// The user's prompt was already rendered optimistically on send; the
 					// engine echoes it back via message_start. Confirm the pending block
 					// instead of pushing a duplicate.
@@ -408,20 +548,23 @@ export default function App(): React.JSX.Element {
 						const confirmed = confirmPendingUser(t.transcript);
 						if (confirmed) return { ...t, transcript: confirmed };
 					}
+					// `running` spans agent_start → agent_settled, tracked per tab. agent_end
+					// is NOT the end of the turn: auto-retry / compaction / queued
+					// follow-ups re-emit agent_start, so resetting there flickers + lets
+					// the user send into a busy engine. agent_settled = whole turn done.
+					const nextRunning =
+						event.type === "agent_start"
+							? true
+							: event.type === "agent_settled"
+								? false
+								: t.running;
 					return {
 						...t,
 						transcript: applyTranscriptEvent(t.transcript, event),
+						running: nextRunning,
 					};
-				});
-			});
-			if (event.type === "agent_start") setRunning(true);
-			// `running` spans agent_start → agent_settled. agent_end is NOT the end
-			// of the turn: auto-retry / compaction / queued follow-ups re-emit
-			// agent_start after it, so resetting running there flickers the
-			// indicator and lets the user send into a busy engine (which rejects
-			// with "Agent is already processing"). agent_settled fires only when
-			// the whole turn (incl. retries) is done.
-			else if (event.type === "agent_settled") setRunning(false);
+				}),
+			);
 		});
 		return unsub;
 	}, []);
@@ -452,77 +595,94 @@ export default function App(): React.JSX.Element {
 	// ------------------------------------------------------------------
 
 	async function startFrom(cwdArg: string): Promise<void> {
-		// Open the tab immediately with the init animation, then either bind the
-		// already-running engine (same cwd) or boot it in the new directory.
-		const id = openOrFocusTab(() => ({
-			title: "New session",
-			sessionPath: null,
-			transcript: createTranscriptState(),
-			input: "",
-			initializing: true,
-		}));
-		try {
-			if (engineReady && cwdArg === cwd) {
-				// Engine already runs in this directory — just bind its current session.
-				const st = (await window.pi.getState()) as {
-					sessionFile?: string;
-				} | null;
-				if (st?.sessionFile) patchTab(id, { sessionPath: st.sessionFile });
-				await refreshSessions();
-			} else {
-				await startEngine(cwdArg);
+		// Selecting a project: if the active tab is still a fresh Home tab, just
+		// re-point ITS engine to the new project (start() re-spawns that tab's
+		// engine). Otherwise open a new tab. Either way each tab owns its engine.
+		if (activeTab?.fresh && activeTab.cwd !== cwdArg) {
+			const id = activeTab.id;
+			patchTab(id, { cwd: cwdArg, initializing: true, sessionPath: null });
+			try {
+				await spawnEngineForTab(id, cwdArg, true);
+			} finally {
+				patchTab(id, { initializing: false });
 			}
-		} finally {
-			if (id) patchTab(id, { initializing: false });
+			return;
 		}
-	}
-
-	async function handleNewSession(): Promise<void> {
-		// Open the tab immediately with the init animation, then create the
-		// session in the background — no dead wait with zero feedback.
 		const id = openOrFocusTab(() => ({
 			title: "New session",
 			sessionPath: null,
+			cwd: cwdArg,
 			transcript: createTranscriptState(),
 			input: "",
 			initializing: true,
 			fresh: true,
 		}));
 		try {
-			await window.pi.newSession();
-			await refreshSessions();
+			await spawnEngineForTab(id ?? "", cwdArg, true);
+		} finally {
 			if (id) patchTab(id, { initializing: false });
+		}
+	}
+
+	async function handleNewSession(): Promise<void> {
+		// Open a fresh tab + spawn its own engine in the current project, with
+		// the init animation while it boots.
+		const dir = activeTab?.cwd ?? loadCwd();
+		const id = openOrFocusTab(() => ({
+			title: "New session",
+			sessionPath: null,
+			cwd: dir,
+			transcript: createTranscriptState(),
+			input: "",
+			initializing: true,
+			fresh: true,
+		}));
+		if (!id) return;
+		try {
+			await spawnEngineForTab(id, dir, true);
+			patchTab(id, { initializing: false });
 		} catch (e) {
-			if (id) patchTab(id, { initializing: false });
+			patchTab(id, { initializing: false });
 			setEngineError(e instanceof Error ? e.message : String(e));
 		}
 	}
 
 	async function handleSwitchSession(sessionPath: string): Promise<void> {
-		// Open/focus the tab immediately with the init animation, then load the
-		// history in the background — no dead wait with zero feedback.
 		const session = sessions.find((s) => s.path === sessionPath);
+		// Stale-cwd guard: pi's RPC switchSession has no cwdOverride, so a session
+		// whose project dir was moved/renamed can NEVER load. Guard up front so we
+		// don't spawn a doomed engine — show a clear message instead.
+		if (
+			session?.cwd &&
+			window.pi &&
+			!(await window.pi.pathExists(session.cwd))
+		) {
+			setEngineError(`Project directory no longer exists: ${session.cwd}`);
+			return;
+		}
+		// Already open in a tab? Just activate its engine — no spawn, no restart.
+		const existing = tabs.find((t) => t.sessionPath === sessionPath);
+		if (existing) {
+			setActiveTabId(existing.id);
+			await activateTabEngine(existing.id);
+			return;
+		}
+		// New tab: spawn an engine in the session's project, then load the session.
+		const dir = session?.cwd ?? cwd;
 		const id = openOrFocusTab(
 			() => ({
 				title: session?.name ?? "Session",
 				sessionPath,
+				cwd: dir,
 				transcript: createTranscriptState(),
 				input: "",
 				initializing: true,
 			}),
 			sessionPath,
 		);
-		if (id) patchTab(id, { initializing: true });
+		if (!id) return;
 		try {
-			// Cross-project: if this session lives in a different working directory
-			// than the engine, re-spawn in that cwd first. switchSession only swaps
-			// the conversation file, not the working dir — the Composer's PROJECT
-			// and the right-panel Files/Diff/Terminal roots would stay on the old
-			// project otherwise. startEngine handles re-rooting FS/Git/Terminal
-			// and sets `cwd` state so the whole GUI follows the session.
-			if (session?.cwd && session.cwd !== cwd) {
-				await startEngine(session.cwd);
-			}
+			await spawnEngineForTab(id, dir);
 			await window.pi.switchSession(sessionPath);
 			// Rebuild historical transcript from stored messages.
 			let built: TranscriptState;
@@ -532,34 +692,65 @@ export default function App(): React.JSX.Element {
 			} catch {
 				built = createTranscriptState();
 			}
-			if (id) patchTab(id, { transcript: built, initializing: false });
-			await Promise.all([refreshSessions(), refreshStats()]);
+			patchTab(id, { transcript: built, initializing: false });
+			await refreshSessions();
+			// Re-fetch stats now that the *target* session is loaded — spawnEngineForTab
+			// refreshed stats against the boot-resumed session, not this one.
+			await refreshStats();
 		} catch (e) {
-			if (id) patchTab(id, { initializing: false });
+			patchTab(id, { initializing: false });
 			setEngineError(e instanceof Error ? e.message : String(e));
 		}
+	}
+
+	async function handleDeleteSession(sessionPath: string): Promise<void> {
+		// Close any tab bound to this session, then remove the file and refresh.
+		setTabs((prev) => prev.filter((t) => t.sessionPath !== sessionPath));
+		try {
+			const r = await window.pi.deleteSession(sessionPath);
+			if (!r.ok) throw new Error(r.error ?? "delete failed");
+		} catch (e) {
+			setEngineError(e instanceof Error ? e.message : String(e));
+		}
+		await refreshSessions();
+	}
+
+	async function handleDeleteProject(cwd: string): Promise<void> {
+		const doomed = new Set(
+			sessions.filter((s) => s.cwd === cwd).map((s) => s.path),
+		);
+		setTabs((prev) =>
+			prev.filter((t) => !(t.sessionPath && doomed.has(t.sessionPath))),
+		);
+		try {
+			const r = await window.pi.deleteProject(cwd);
+			if (!r.ok) throw new Error(r.error ?? "delete failed");
+		} catch (e) {
+			setEngineError(e instanceof Error ? e.message : String(e));
+		}
+		await refreshSessions();
 	}
 
 	async function handleSend(text: string): Promise<void> {
 		if (!text || engineStatus !== "connected" || running) return;
 		let id: string | null = activeTab?.id ?? null;
-		const transcript = activeTab?.transcript ?? null;
+		let transcript = activeTab?.transcript ?? null;
 		if (!id) {
-			// Home (no tab yet): open one bound to the engine's current session,
-			// then send into it. Optimistic draft is empty here, so there is no
-			// pending block to preserve.
+			// All tabs closed: open a fresh one + spawn its engine, then send.
+			transcript = createTranscriptState();
+			const dir = loadCwd();
 			id = openOrFocusTab(() => ({
 				title: "New session",
 				sessionPath: null,
-				transcript: createTranscriptState(),
+				cwd: dir,
+				transcript,
 				input: "",
 				initializing: true,
+				fresh: true,
 			}));
+			if (!id) return;
 			try {
-				const st = (await window.pi.getState()) as {
-					sessionFile?: string;
-				} | null;
-				if (st?.sessionFile) patchTab(id, { sessionPath: st.sessionFile });
+				await spawnEngineForTab(id, dir, true);
 				if (id) patchTab(id, { initializing: false });
 			} catch (e) {
 				if (id) patchTab(id, { initializing: false });
@@ -592,9 +783,10 @@ export default function App(): React.JSX.Element {
 				});
 		}
 		// Show the working indicator immediately (agent_start arrives later).
-		setRunning(true);
+		// Running is per-tab: mark THIS tab busy (the active one).
+		patchTab(id, { running: true });
 		void window.pi.prompt(text).catch((e: unknown) => {
-			setRunning(false);
+			patchTab(id, { running: false });
 			setEngineError(e instanceof Error ? e.message : String(e));
 		});
 	}
@@ -639,6 +831,52 @@ export default function App(): React.JSX.Element {
 			/* ignore */
 		});
 	}
+
+	function handleToggleCompaction(enabled: boolean): void {
+		setAutoCompaction(enabled);
+		void window.pi.setAutoCompaction(enabled).catch(() => {
+			/* ignore */
+		});
+	}
+
+	function handleToggleRetry(enabled: boolean): void {
+		setAutoRetry(enabled);
+		void window.pi.setAutoRetry(enabled).catch(() => {
+			/* ignore */
+		});
+	}
+
+	// Fetch per-provider auth status (read-only, via pi auth check). The full
+	// /login flow is interactive-only; this only reflects whether each real
+	// provider currently has credentials configured. Batched + TTL-cached in
+	// main, so a settings-page open just re-reads the cache.
+	const refreshAuth = useCallback(async () => {
+		const providers = Array.from(new Set(models.map((m) => m.provider)));
+		if (!window.pi || providers.length === 0) return;
+		const next: Record<string, "ready" | "not_ready" | "invalid"> = {};
+		await Promise.all(
+			providers.map(async (p) => {
+				try {
+					const r = await window.pi.authCheck(p);
+					if (
+						r.ok &&
+						(r.status === "ready" ||
+							r.status === "not_ready" ||
+							r.status === "invalid")
+					)
+						next[p] = r.status;
+				} catch {
+					/* ignore */
+				}
+			}),
+		);
+		setAuthStatus(next);
+	}, [models]);
+
+	// Refresh per-provider auth status whenever the settings overlay opens.
+	useEffect(() => {
+		if (settingsOpen) void refreshAuth();
+	}, [settingsOpen, refreshAuth]);
 
 	// ------------------------------------------------------------------
 	// Right panel: surfaces fetch their own data (pty/fs/git via window.pi);
@@ -723,6 +961,8 @@ export default function App(): React.JSX.Element {
 						onNewSession={() => void handleNewSession()}
 						onNewProjectSession={startFrom}
 						onOpenSettings={() => setSettingsOpen(true)}
+						onDeleteSession={(p) => void handleDeleteSession(p)}
+						onDeleteProject={(cwd) => void handleDeleteProject(cwd)}
 						sessions={sessions}
 					/>
 				</ResizablePanel>
@@ -737,41 +977,59 @@ export default function App(): React.JSX.Element {
 							const target = tabs.find((t) => t.id === id);
 							if (!target) return;
 							setActiveTabId(id);
-							if (target.sessionPath)
-								void handleSwitchSession(target.sessionPath);
+							// Always swap to this tab's engine on click (fresh tabs have a
+							// spawned engine too; without this, typing into a fresh tab
+							// after switching from a sibling would send to the wrong engine).
+							void activateTabEngine(id);
 						}}
 						onClose={closeTab}
+						onCloseBatch={closeTabs}
 						onNew={() => void handleNewSession()}
 					/>
 
 					{/* Non-blocking engine error banner */}
-					{engineError && (
-						<div className="flex items-center gap-2 border-b border-err-500/40 bg-err-500/10 px-4 py-1.5 text-[12px] text-err-400">
-							<span className="min-w-0 flex-1 truncate">
-								Engine failed: {engineError}
-							</span>
-							<button
-								onClick={() => void startEngine(cwd)}
-								className="shrink-0 rounded border border-err-500/50 px-2 py-0.5 text-[11px] hover:bg-err-500/20"
+					<AnimatePresence initial={false}>
+						{engineError && (
+							<motion.div
+								initial={reduceMotion ? false : { opacity: 0, y: -8 }}
+								animate={{ opacity: 1, y: 0 }}
+								exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+								transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+								className="flex items-center gap-2 border-b border-err-500/40 bg-err-500/10 px-4 py-1.5 text-[12px] text-err-400"
 							>
-								Retry
-							</button>
-							<button
-								onClick={() => setEngineError(null)}
-								className="shrink-0 text-err-400/70 hover:text-err-300"
-							>
-								<IconX size={13} />
-							</button>
-						</div>
-					)}
+								<span className="min-w-0 flex-1 truncate">
+									Engine failed: {engineError}
+								</span>
+								<button
+									onClick={handleRetry}
+									className="shrink-0 rounded border border-err-500/50 px-2 py-0.5 text-[11px] transition-colors hover:bg-err-500/20"
+								>
+									Retry
+								</button>
+								<button
+									onClick={() => setEngineError(null)}
+									className="shrink-0 text-err-400/70 transition-colors hover:text-err-300"
+								>
+									<IconX size={13} />
+								</button>
+							</motion.div>
+						)}
+					</AnimatePresence>
 
 					{/* Content: active session or home */}
 					{hasSession || activeTabInitializing ? (
 						<div className="relative flex min-h-0 flex-1 flex-col">
-							<div
+							{/* Keyed per tab: switching conversations gets a quiet
+						    fade+rise so the swap reads as a state transition, not a
+						    hard cut. Mount-only (no exit) to avoid double-layout. */}
+							<motion.div
+								key={activeTab.id}
 								className="flex-1 overflow-y-auto pb-40"
 								ref={scrollRef}
 								onScroll={handleScroll}
+								initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+								animate={{ opacity: 1, y: 0 }}
+								transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
 							>
 								<div className="mx-auto max-w-[760px] px-4 py-6">
 									{groups.map((g, i) =>
@@ -805,55 +1063,65 @@ export default function App(): React.JSX.Element {
 									{groups.length === 0 &&
 										engineReady &&
 										!activeTabInitializing && (
-											<div className="flex flex-col items-center px-4 pt-16 text-center">
-												{/* Live status: pulsing accent halo + art-word label (real state, not decoration) */}
-												<div className="flex items-center gap-2.5">
-													<span className="relative flex h-2.5 w-2.5 items-center justify-center">
-														<span className="pi-ping absolute inset-0 rounded-full bg-accent-400/60" />
-														<span className="relative h-1.5 w-1.5 rounded-full bg-accent-400" />
-													</span>
-													<span className="text-[16px]">
-														{/* Art-word mix (same language as "pi Initializing"): hairline wide-tracked
-														    "agent" + bold accent gradient "ready". No italic: the slant pushes
-														    glyphs past the bg-clip-text background box and clips them. */}
-														<span className="font-light tracking-[0.14em] text-ink-400">
-															agent
-														</span>{" "}
-														<span className="inline-block bg-gradient-to-r from-accent-300 via-accent-400 to-accent-500 bg-clip-text font-bold text-transparent">
-															ready
-														</span>
-													</span>
-												</div>
-
-												{/* Context: project · model — the environment you're about to prompt */}
-												<p className="mt-5 font-mono text-[13px] text-ink-500">
-													<span className="font-medium text-ink-200">
-														{projectBase(cwd)}
-													</span>
-													<span className="mx-1.5 text-ink-600">·</span>
-													<span>{modelShort(model)}</span>
-												</p>
-
-												{/* Cue */}
-												<p className="mt-9 text-[12px] text-ink-600">
-													Type a prompt to begin
-												</p>
-											</div>
+											<motion.div
+												className="pt-[14vh]"
+												initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+												animate={{ opacity: 1, y: 0 }}
+												transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+											>
+												<EmptyHero compact>
+													{/* Compact usage dashboard — heatmap + headline tiles */}
+													<div className="mt-6 w-full max-w-[560px]">
+														<UsageStats
+															compact
+															onOpenFull={() => {
+																setSettingsSection("usage");
+																setSettingsOpen(true);
+															}}
+														/>
+													</div>
+												</EmptyHero>
+											</motion.div>
 										)}
 								</div>
-							</div>
+							</motion.div>
 
-							{/* scroll-to-end pill — z-30 above composer (z-20), bottom-44 clears its height */}
-							{showJumpPill && (
-								<div className="pointer-events-none absolute inset-x-0 bottom-44 z-30 flex justify-center">
-									<button
-										className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-ink-700 bg-ink-900/90 px-3 py-1.5 text-[11px] text-ink-400 shadow-lg backdrop-blur transition-colors hover:border-ink-600 hover:text-ink-200"
-										onClick={jumpToLatest}
+							{/* scroll-to-end pill — z-30 above composer (z-20), bottom-44 clears its height.
+						    No backdrop-blur: it floats over a streaming/scrolling transcript, so a blur
+						    would re-composite on every token. Solid surface instead. */}
+							<AnimatePresence>
+								{showJumpPill && (
+									<motion.div
+										initial={
+											reduceMotion ? false : { opacity: 0, y: 8, scale: 0.96 }
+										}
+										animate={{ opacity: 1, y: 0, scale: 1 }}
+										exit={
+											reduceMotion
+												? { opacity: 0 }
+												: { opacity: 0, y: 6, scale: 0.97 }
+										}
+										transition={
+											reduceMotion
+												? { duration: 0 }
+												: {
+														type: "spring",
+														stiffness: 480,
+														damping: 36,
+														mass: 0.8,
+													}
+										}
+										className="pointer-events-none absolute inset-x-0 bottom-44 z-30 flex justify-center"
 									>
-										<IconArrowDown size={12} /> Jump to latest
-									</button>
-								</div>
-							)}
+										<button
+											className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-ink-600 bg-ink-900 px-3 py-1.5 text-[11px] text-ink-400 shadow-lg transition-colors hover:border-ink-500 hover:text-ink-200"
+											onClick={jumpToLatest}
+										>
+											<IconArrowDown size={12} /> Jump to latest
+										</button>
+									</motion.div>
+								)}
+							</AnimatePresence>
 
 							{/* Overlay composer — keyed per tab so each tab owns its draft locally */}
 							<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
@@ -879,7 +1147,13 @@ export default function App(): React.JSX.Element {
 							</div>
 						</div>
 					) : (
-						<HomePage engineReady={engineReady}>
+						<HomePage
+							engineReady={engineReady}
+							onOpenUsage={() => {
+								setSettingsSection("usage");
+								setSettingsOpen(true);
+							}}
+						>
 							{/* Bottom-docked composer — same component as the session view */}
 							<Composer
 								key="home"
@@ -930,7 +1204,8 @@ export default function App(): React.JSX.Element {
 			<StatusBar
 				engineStatus={engineStatus}
 				contextUsage={contextUsage}
-				onRetry={() => void startEngine(cwd)}
+				sessionStats={sessionStats}
+				onRetry={handleRetry}
 				shortcuts={[
 					{ keys: `${mod}N`, label: "New session" },
 					{ keys: `${mod}P`, label: "Open model picker" },
@@ -954,39 +1229,40 @@ export default function App(): React.JSX.Element {
 			/>
 
 			{/* Settings overlay */}
-			{settingsOpen && (
-				<SettingsOverlay
-					onClose={() => setSettingsOpen(false)}
-					cwd={cwd}
-					theme={theme}
-					onThemeChange={setTheme}
-					workingStyle={workingStyle}
-					onWorkingStyleChange={setWorkingStyle}
-					models={models}
-					currentModel={model}
-					onSelectModel={handleSetModel}
-					diffWrap={diffWrap}
-					onDiffWrapChange={setDiffWrap}
-					lang={lang}
-					onLangChange={setLangState}
-				/>
-			)}
+			<AnimatePresence>
+				{settingsOpen && (
+					<SettingsOverlay
+						onClose={() => setSettingsOpen(false)}
+						cwd={cwd}
+						theme={theme}
+						onThemeChange={setTheme}
+						workingStyle={workingStyle}
+						onWorkingStyleChange={setWorkingStyle}
+						models={models}
+						currentModel={model}
+						onSelectModel={handleSetModel}
+						autoCompaction={autoCompaction}
+						onToggleCompaction={handleToggleCompaction}
+						autoRetry={autoRetry}
+						onToggleRetry={handleToggleRetry}
+						authStatus={authStatus}
+						onRefreshAuth={refreshAuth}
+						diffWrap={diffWrap}
+						onDiffWrapChange={setDiffWrap}
+						lang={lang}
+						onLangChange={setLangState}
+						fontFamilyInterface={fontFamilyInterface}
+						onFontFamilyInterfaceChange={setFontFamilyInterface}
+						fontFamilyCode={fontFamilyCode}
+						onFontFamilyCodeChange={setFontFamilyCode}
+						fontSizeInterface={fontSizeInterface}
+						onFontSizeInterfaceChange={setFontSizeInterface}
+						fontSizeCode={fontSizeCode}
+						onFontSizeCodeChange={setFontSizeCode}
+						initialSection={settingsSection as SectionId}
+					/>
+				)}
+			</AnimatePresence>
 		</div>
 	);
-}
-
-/** Last path segment (Windows \\ or Unix / aware); roots and "~" stay as-is. */
-function projectBase(dir: string): string {
-	const trimmed = dir.replace(/[\\/]+$/, "");
-	if (!trimmed) return dir;
-	const idx = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
-	return idx < 0 ? trimmed : trimmed.slice(idx + 1);
-}
-
-/** "provider/id" -> "id (provider)". */
-function modelShort(composite: string): string {
-	if (!composite) return "no model";
-	const slash = composite.indexOf("/");
-	if (slash <= 0) return composite;
-	return `${composite.slice(slash + 1)} (${composite.slice(0, slash)})`;
 }

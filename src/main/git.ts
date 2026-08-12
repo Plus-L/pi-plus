@@ -1,10 +1,15 @@
-import { ipcMain } from "electron";
+import { ipcMain, shell } from "electron";
 import { execFile, type ExecFileException } from "node:child_process";
 import { relative, join } from "node:path";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import type {
+	JsonAgentSessionEvent,
+	RpcClient,
+} from "@earendil-works/pi-coding-agent";
 import { resolveWithinRoot } from "./fs-path";
 import { parsePorcelain } from "./git-status";
+import { extractAssistantText } from "./git-msg";
 
 /**
  * Real `git diff` for the Diff surface.
@@ -42,7 +47,28 @@ export function setGitRoot(cwd: string | null): void {
 	root = cwd;
 }
 
-export function registerGitIpc(): void {
+/** Probe cache for editor/gh CLI availability (30s TTL). */
+const probeCache = new Map<string, { ok: boolean; at: number }>();
+
+function runGit(
+	args: string[],
+): Promise<{ ok: true; stdout: string } | { ok: false; error: string }> {
+	return new Promise((res) => {
+		if (!root) return res({ ok: false as const, error: "No project loaded" });
+		execFile(
+			"git",
+			args,
+			{ cwd: root, maxBuffer: 10 * 1024 * 1024 },
+			(err, stdout) => {
+				if (err)
+					return res({ ok: false as const, error: err.message || String(err) });
+				res({ ok: true as const, stdout: stdout.toString() });
+			},
+		);
+	});
+}
+
+export function registerGitIpc(getClient: () => RpcClient | null): void {
 	ipcMain.handle("git:setRoot", (_e, cwd: string) => {
 		setGitRoot(cwd);
 		return { ok: true as const };
@@ -126,6 +152,187 @@ export function registerGitIpc(): void {
 								);
 							},
 						);
+					},
+				);
+			}),
+	);
+
+	ipcMain.handle("git:info", async () => {
+		const status = await runGit(["status", "--porcelain", "-z"]);
+		if (!status.ok) {
+			return {
+				ok: false as const,
+				isRepo: false,
+				branch: null,
+				upstream: null,
+				ahead: 0,
+				changes: 0,
+				hasRemote: false,
+				error: "Not a git repository",
+			};
+		}
+		const changes = Object.keys(parsePorcelain(status.stdout)).length;
+		const branchRes = await runGit(["rev-parse", "--abbrev-ref", "HEAD"]);
+		const raw = branchRes.ok ? branchRes.stdout.trim() : "";
+		const branch = raw && raw !== "HEAD" ? raw : null;
+		const upRes = await runGit(["rev-parse", "--abbrev-ref", "@{u}"]);
+		const upstream = upRes.ok ? upRes.stdout.trim() : null;
+		let ahead = 0;
+		if (upstream) {
+			const aheadRes = await runGit(["rev-list", "--count", "@{u}..HEAD"]);
+			if (aheadRes.ok) ahead = parseInt(aheadRes.stdout.trim(), 10) || 0;
+		}
+		const remoteRes = await runGit(["remote"]);
+		const hasRemote = remoteRes.ok && remoteRes.stdout.trim().length > 0;
+		return {
+			ok: true as const,
+			isRepo: true,
+			branch,
+			upstream,
+			ahead,
+			changes,
+			hasRemote,
+		};
+	});
+
+	ipcMain.handle(
+		"git:run",
+		(_e, action: string, payload?: { message?: string; name?: string }) => {
+			switch (action) {
+				case "commit": {
+					const message = payload?.message ?? "";
+					if (!message.trim())
+						return Promise.resolve({
+							ok: false as const,
+							error: "Commit message is empty",
+						});
+					return (async () => {
+						const add = await runGit(["add", "-A"]);
+						if (!add.ok) return add;
+						return runGit(["commit", "-m", message]);
+					})();
+				}
+				case "push":
+					return runGit(["push"]);
+				case "pull":
+					return runGit(["pull"]);
+				case "checkout-branch": {
+					const name = payload?.name ?? "";
+					if (!name.trim())
+						return Promise.resolve({
+							ok: false as const,
+							error: "Branch name is empty",
+						});
+					return runGit(["checkout", "-b", name]);
+				}
+				default:
+					return Promise.resolve({
+						ok: false as const,
+						error: `Unknown action: ${action}`,
+					});
+			}
+		},
+	);
+
+	ipcMain.handle("git:commitMessage", async () => {
+		const client = getClient();
+		if (!client) return { ok: false as const, error: "Engine not connected" };
+		const staged = await runGit(["diff", "--cached"]);
+		let diff = staged.ok ? staged.stdout : "";
+		if (!diff.trim()) {
+			const unstaged = await runGit(["diff"]);
+			diff = unstaged.ok ? unstaged.stdout : "";
+		}
+		if (!diff.trim())
+			return {
+				ok: false as const,
+				error: "No staged or unstaged changes to summarize",
+			};
+		const truncated =
+			diff.length > 8192 ? `${diff.slice(0, 8192)}\n…(truncated)` : diff;
+		const events = await client
+			.promptAndWait(
+				"根据下面的 git diff 生成一条 conventional commit 消息：" +
+					"feat:/fix:/refactor:/chore:/docs:/test: 开头，可选 scope，正文一行" +
+					"摘要（50 字符内）。只输出消息本身，不要解释、不要代码块、不要使用任何工具。\n\n" +
+					truncated,
+				undefined,
+				120_000,
+			)
+			.catch(() => null as JsonAgentSessionEvent[] | null);
+		const message = events ? extractAssistantText(events) : null;
+		if (!message?.trim())
+			return {
+				ok: false as const,
+				error: "Failed to generate commit message",
+			};
+		return { ok: true as const, message: message.trim() };
+	});
+
+	ipcMain.handle("git:openPr", async () => {
+		const status = await runGit(["status", "--porcelain", "-z"]);
+		if (status.ok && Object.keys(parsePorcelain(status.stdout)).length > 0) {
+			return { ok: false as const, error: "Commit local changes first" };
+		}
+		return new Promise((res) => {
+			if (!root) return res({ ok: false as const, error: "No project loaded" });
+			execFile(
+				"gh",
+				["pr", "create", "--fill"],
+				{ cwd: root, timeout: 60_000, maxBuffer: 4 * 1024 * 1024 },
+				(err, stdout) => {
+					if (err)
+						return res({
+							ok: false as const,
+							error: err.message || String(err),
+						});
+					const url = stdout
+						.trim()
+						.split("\n")
+						.find((l) => l.startsWith("https://"));
+					if (url) void shell.openExternal(url);
+					res({ ok: true as const, url: url ?? null });
+				},
+			);
+		});
+	});
+
+	ipcMain.handle(
+		"shell:probe",
+		(_e, cmd: string) =>
+			new Promise<{ ok: boolean }>((res) => {
+				if (!["code", "cursor", "gh"].includes(cmd)) return res({ ok: false });
+				const cached = probeCache.get(cmd);
+				if (cached && Date.now() - cached.at < 30_000)
+					return res({ ok: cached.ok });
+				execFile(
+					cmd,
+					["--version"],
+					{
+						shell: process.platform === "win32",
+						timeout: 5_000,
+					},
+					(err) => {
+						const ok = !err;
+						probeCache.set(cmd, { ok, at: Date.now() });
+						res({ ok });
+					},
+				);
+			}),
+	);
+
+	ipcMain.handle(
+		"shell:openEditor",
+		(_e, editor: string, cwd: string) =>
+			new Promise<{ ok: boolean; error?: string }>((res) => {
+				if (!["code", "cursor"].includes(editor))
+					return res({ ok: false, error: "Unknown editor" });
+				execFile(
+					editor,
+					[cwd],
+					{ shell: process.platform === "win32" },
+					(err) => {
+						res(err ? { ok: false, error: err.message } : { ok: true });
 					},
 				);
 			}),
