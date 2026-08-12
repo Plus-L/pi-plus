@@ -177,7 +177,10 @@ function CodeBlock({
 				</span>
 				<CopyButton text={raw} />
 			</div>
-			<pre className="overflow-x-auto p-3.5 font-mono text-[12px] leading-relaxed">
+			<pre
+				className="overflow-x-auto p-3.5 font-mono leading-relaxed"
+				style={{ fontSize: "var(--font-size-code)" }}
+			>
 				{children}
 			</pre>
 		</div>

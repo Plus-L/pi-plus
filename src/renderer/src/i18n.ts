@@ -76,6 +76,17 @@ const D: Record<string, { en: string; zh: string }> = {
 	language_desc: { en: "Interface language", zh: "界面语言" },
 	theme: { en: "Theme", zh: "主题" },
 	theme_desc: { en: "Color scheme for the app", zh: "应用配色方案" },
+	typography: { en: "Typography", zh: "字体排版" },
+	interface_font: { en: "Interface font", zh: "界面字体" },
+	interface_font_desc: {
+		en: "Font for labels, body text, and the rest of the UI",
+		zh: "标签、正文及界面其余部分的字体",
+	},
+	code_font: { en: "Code font", zh: "代码字体" },
+	code_font_desc: {
+		en: "Monospace font for code blocks and the terminal",
+		zh: "代码块与终端的等宽字体",
+	},
 	message_density: { en: "Message density", zh: "消息密度" },
 	message_density_desc: {
 		en: "How much tool detail to show by default",

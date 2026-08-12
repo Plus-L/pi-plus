@@ -69,6 +69,35 @@
 }
 
 /* ------------------------------------------------------------------
+   Text size scale
+   `--font-scale` multiplies every px text utility below. It is set from
+   JS (fonts.ts applyTypography) as the Interface font-size ÷ a 12px body
+   baseline, defaulting to ~1.17 (interface 14px). These rules are
+   UNLAYERED, so they beat Tailwind v4's @layer utilities and become the
+   single lever the Interface size preference controls. Sizes outside the
+   body-text range (rare display sizes like 28/38px) are intentionally
+   left unscaled.
+   `--font-size-code` is the absolute code size (default 13px), consumed
+   directly by code surfaces (Markdown <pre>, terminal) so it is
+   independent of the Interface scale.
+   ------------------------------------------------------------------ */
+:root {
+	--font-scale: 1.1667;
+	--font-size-code: 13px;
+}
+
+.text-\[8px\] { font-size: calc(8px * var(--font-scale)); }
+.text-\[9px\] { font-size: calc(9px * var(--font-scale)); }
+.text-\[10px\] { font-size: calc(10px * var(--font-scale)); }
+.text-\[10\.5px\] { font-size: calc(10.5px * var(--font-scale)); }
+.text-\[11px\] { font-size: calc(11px * var(--font-scale)); }
+.text-\[12px\] { font-size: calc(12px * var(--font-scale)); }
+.text-\[13px\] { font-size: calc(13px * var(--font-scale)); }
+.text-\[14px\] { font-size: calc(14px * var(--font-scale)); }
+.text-\[15px\] { font-size: calc(15px * var(--font-scale)); }
+.text-\[16px\] { font-size: calc(16px * var(--font-scale)); }
+
+/* ------------------------------------------------------------------
    Theme: Midnight (default, cool dark · emerald)
    ------------------------------------------------------------------ */
 :root,

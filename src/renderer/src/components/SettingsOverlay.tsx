@@ -17,6 +17,15 @@ import { motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
 import { THEMES, type ThemeId } from "../themes";
 import {
+	DEFAULT_CODE_FAMILY,
+	DEFAULT_INTERFACE_FAMILY,
+	MAX_CODE_SIZE,
+	MAX_INTERFACE_SIZE,
+	MIN_CODE_SIZE,
+	MIN_INTERFACE_SIZE,
+} from "../fonts";
+import { FontFamilyPicker } from "./FontFamilyPicker";
+import {
 	WORKING_STYLES,
 	WorkingIndicator,
 	type WorkingStyleId,
@@ -47,6 +56,14 @@ interface Props {
 	onDiffWrapChange: (wrap: boolean) => void;
 	lang: Lang;
 	onLangChange: (lang: Lang) => void;
+	fontFamilyInterface: string;
+	onFontFamilyInterfaceChange: (family: string) => void;
+	fontFamilyCode: string;
+	onFontFamilyCodeChange: (family: string) => void;
+	fontSizeInterface: number;
+	onFontSizeInterfaceChange: (px: number) => void;
+	fontSizeCode: number;
+	onFontSizeCodeChange: (px: number) => void;
 }
 
 export type SectionId =
@@ -165,6 +182,14 @@ function SectionContent({
 	onDiffWrapChange,
 	lang,
 	onLangChange,
+	fontFamilyInterface,
+	onFontFamilyInterfaceChange,
+	fontFamilyCode,
+	onFontFamilyCodeChange,
+	fontSizeInterface,
+	onFontSizeInterfaceChange,
+	fontSizeCode,
+	onFontSizeCodeChange,
 }: {
 	id: SectionId;
 	cwd: string;
@@ -185,6 +210,14 @@ function SectionContent({
 	onDiffWrapChange: (wrap: boolean) => void;
 	lang: Lang;
 	onLangChange: (lang: Lang) => void;
+	fontFamilyInterface: string;
+	onFontFamilyInterfaceChange: (family: string) => void;
+	fontFamilyCode: string;
+	onFontFamilyCodeChange: (family: string) => void;
+	fontSizeInterface: number;
+	onFontSizeInterfaceChange: (px: number) => void;
+	fontSizeCode: number;
+	onFontSizeCodeChange: (px: number) => void;
 }): React.JSX.Element {
 	switch (id) {
 		case "appearance":
@@ -206,6 +239,68 @@ function SectionContent({
 								</option>
 							))}
 						</select>
+					</div>
+					<div className="px-4 pt-3 pb-1 text-[10px] font-medium tracking-widest text-ink-500 uppercase">
+						{t("typography")}
+					</div>
+					<div className={row}>
+						<div>
+							<div className={label}>{t("interface_font")}</div>
+							<div className={desc}>{t("interface_font_desc")}</div>
+						</div>
+						<div className="flex items-center gap-2">
+							<FontFamilyPicker
+								value={fontFamilyInterface}
+								onChange={onFontFamilyInterfaceChange}
+								defaultLabel={DEFAULT_INTERFACE_FAMILY}
+								ariaLabel={t("interface_font")}
+							/>
+							<label className="flex items-center gap-1">
+								<input
+									type="number"
+									min={MIN_INTERFACE_SIZE}
+									max={MAX_INTERFACE_SIZE}
+									step={1}
+									value={fontSizeInterface}
+									onChange={(e) => {
+										const v = Number(e.target.value);
+										if (Number.isFinite(v)) onFontSizeInterfaceChange(v);
+									}}
+									className="w-14 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none focus:border-ink-600"
+								/>
+								<span className="text-[11px] text-ink-500">px</span>
+							</label>
+						</div>
+					</div>
+					<div className={row}>
+						<div>
+							<div className={label}>{t("code_font")}</div>
+							<div className={desc}>{t("code_font_desc")}</div>
+						</div>
+						<div className="flex items-center gap-2">
+							<FontFamilyPicker
+								value={fontFamilyCode}
+								onChange={onFontFamilyCodeChange}
+								mono
+								defaultLabel={DEFAULT_CODE_FAMILY}
+								ariaLabel={t("code_font")}
+							/>
+							<label className="flex items-center gap-1">
+								<input
+									type="number"
+									min={MIN_CODE_SIZE}
+									max={MAX_CODE_SIZE}
+									step={1}
+									value={fontSizeCode}
+									onChange={(e) => {
+										const v = Number(e.target.value);
+										if (Number.isFinite(v)) onFontSizeCodeChange(v);
+									}}
+									className="w-14 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none focus:border-ink-600"
+								/>
+								<span className="text-[11px] text-ink-500">px</span>
+							</label>
+						</div>
 					</div>
 					<div className={row}>
 						<div>
@@ -548,6 +643,14 @@ export function SettingsOverlay({
 	onDiffWrapChange,
 	lang,
 	onLangChange,
+	fontFamilyInterface,
+	onFontFamilyInterfaceChange,
+	fontFamilyCode,
+	onFontFamilyCodeChange,
+	fontSizeInterface,
+	onFontSizeInterfaceChange,
+	fontSizeCode,
+	onFontSizeCodeChange,
 }: Props): React.JSX.Element {
 	const [active, setActive] = useState<SectionId>(initialSection ?? "general");
 	const [query, setQuery] = useState("");
@@ -688,6 +791,14 @@ export function SettingsOverlay({
 							onDiffWrapChange={onDiffWrapChange}
 							lang={lang}
 							onLangChange={onLangChange}
+							fontFamilyInterface={fontFamilyInterface}
+							onFontFamilyInterfaceChange={onFontFamilyInterfaceChange}
+							fontFamilyCode={fontFamilyCode}
+							onFontFamilyCodeChange={onFontFamilyCodeChange}
+							fontSizeInterface={fontSizeInterface}
+							onFontSizeInterfaceChange={onFontSizeInterfaceChange}
+							fontSizeCode={fontSizeCode}
+							onFontSizeCodeChange={onFontSizeCodeChange}
 						/>
 					</motion.div>
 				</div>

@@ -17,9 +17,17 @@ export function TerminalSurface(): React.JSX.Element {
 	useEffect(() => {
 		if (!hostRef.current || !window.pi) return;
 
+		// Follow the chosen mono family + code text-size (fonts.ts).
+		const rootStyle = getComputedStyle(document.documentElement);
+		const mono =
+			rootStyle.getPropertyValue("--font-mono").trim() ||
+			'"Geist Mono", ui-monospace, monospace';
+		const codeSize =
+			parseInt(rootStyle.getPropertyValue("--font-size-code"), 10) || 13;
+
 		const term = new Terminal({
-			fontFamily: "Geist Mono, monospace",
-			fontSize: 12,
+			fontFamily: mono,
+			fontSize: codeSize,
 			lineHeight: 1.3,
 			theme: {
 				background: "#08090b", // ink-950

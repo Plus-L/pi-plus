@@ -34,6 +34,13 @@ import {
 import type { SessionStats, RpcCommandInfo } from "./env";
 import { applyTheme, loadTheme, type ThemeId } from "./themes";
 import {
+	applyTypography,
+	loadFontFamilyCode,
+	loadFontFamilyInterface,
+	loadFontSizeCode,
+	loadFontSizeInterface,
+} from "./fonts";
+import {
 	loadWorkingStyle,
 	saveWorkingStyle,
 	WorkingIndicator,
@@ -115,6 +122,14 @@ export default function App(): React.JSX.Element {
 	const [lang, setLangState] = useState<Lang>(
 		() => (localStorage.getItem("pi-plus:lang") as Lang) || "en",
 	);
+	const [fontFamilyInterface, setFontFamilyInterface] = useState(
+		loadFontFamilyInterface,
+	);
+	const [fontFamilyCode, setFontFamilyCode] = useState(loadFontFamilyCode);
+	const [fontSizeInterface, setFontSizeInterface] = useState(
+		loadFontSizeInterface,
+	);
+	const [fontSizeCode, setFontSizeCode] = useState(loadFontSizeCode);
 	useEffect(() => {
 		setLang(lang);
 		localStorage.setItem("pi-plus:lang", lang);
@@ -466,6 +481,16 @@ export default function App(): React.JSX.Element {
 	useEffect(() => {
 		localStorage.setItem("pi-plus:diff-wrap", String(diffWrap));
 	}, [diffWrap]);
+
+	// Apply + persist typography (interface + code families and px sizes).
+	useEffect(() => {
+		applyTypography(
+			fontFamilyInterface,
+			fontFamilyCode,
+			fontSizeInterface,
+			fontSizeCode,
+		);
+	}, [fontFamilyInterface, fontFamilyCode, fontSizeInterface, fontSizeCode]);
 
 	// App-level keyboard shortcuts (mirror pi TUI app commands). Registered
 	// once; reads latest values via refs so handlers stay fresh. Ignored while
@@ -1226,6 +1251,14 @@ export default function App(): React.JSX.Element {
 						onDiffWrapChange={setDiffWrap}
 						lang={lang}
 						onLangChange={setLangState}
+						fontFamilyInterface={fontFamilyInterface}
+						onFontFamilyInterfaceChange={setFontFamilyInterface}
+						fontFamilyCode={fontFamilyCode}
+						onFontFamilyCodeChange={setFontFamilyCode}
+						fontSizeInterface={fontSizeInterface}
+						onFontSizeInterfaceChange={setFontSizeInterface}
+						fontSizeCode={fontSizeCode}
+						onFontSizeCodeChange={setFontSizeCode}
 						initialSection={settingsSection as SectionId}
 					/>
 				)}
