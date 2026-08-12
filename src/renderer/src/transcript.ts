@@ -31,6 +31,30 @@ interface AssistantDraft {
 	thinkingByIndex: Map<number, string>;
 }
 
+/** Transient sub-state of an in-progress turn: what the agent is doing
+ *  between agent_start and agent_settled, beyond streaming text/tools. These
+ *  are the "honesty" signals — compaction / auto-retry / queued follow-ups —
+ *  that pi emits but a bare spinner hides. Cleared on agent_settled. */
+export interface TurnActivity {
+	/** True while pi is compacting context (compaction_start → compaction_end). */
+	compaction: boolean;
+	/** Set while pi is in an auto-retry backoff after a failed attempt. */
+	retry: { attempt: number; maxAttempts: number } | null;
+	/** Steer + follow-up queue depth from the last queue_update. */
+	queued: number;
+}
+
+export const EMPTY_ACTIVITY: TurnActivity = {
+	compaction: false,
+	retry: null,
+	queued: 0,
+};
+
+/** True when there is any visible sub-state worth showing the user. */
+export function hasActivity(a: TurnActivity): boolean {
+	return a.compaction || a.retry !== null || a.queued > 0;
+}
+
 export interface TranscriptState {
 	blocks: UiBlock[];
 	/** Index of the assistant block currently being streamed, if any. */
@@ -38,6 +62,9 @@ export interface TranscriptState {
 	/** Index of the most recent assistant message (anchor for tool grouping). */
 	lastAssistantMessageIndex: number | null;
 	draft: AssistantDraft;
+	/** Live turn sub-state (compaction/retry/queue). Transient — cleared at
+	 *  agent_settled, so it's always empty in a historical rebuild. */
+	activity: TurnActivity;
 }
 
 export function createTranscriptState(): TranscriptState {
@@ -46,6 +73,7 @@ export function createTranscriptState(): TranscriptState {
 		assistantIndex: null,
 		lastAssistantMessageIndex: null,
 		draft: { textByIndex: new Map(), thinkingByIndex: new Map() },
+		activity: EMPTY_ACTIVITY,
 	};
 }
 
@@ -416,20 +444,68 @@ export function applyTranscriptEvent(
 				blocks: replaceBlock(state.blocks, idx, { ...cur, output, status }),
 			};
 		}
-		case "agent_settled":
+		case "agent_settled": {
+			// Turn fully done: close any streaming block AND clear the live
+			// turn activity (compaction/retry/queue). agent_end is NOT the end
+			// — auto-retry / compaction can re-emit agent_start, so only the
+			// settled state resets activity.
+			return closeAssistant(
+				state.activity === EMPTY_ACTIVITY
+					? state
+					: { ...state, activity: EMPTY_ACTIVITY },
+			);
+		}
 		case "agent_end": {
 			return closeAssistant(state);
 		}
+		case "queue_update": {
+			// Steer/follow-up queue depth. Only the count matters for the UI;
+			// the messages themselves are sent when their turn comes.
+			const queued =
+				(event.steering?.length ?? 0) + (event.followUp?.length ?? 0);
+			if (state.activity.queued === queued) return state;
+			return {
+				...state,
+				activity: { ...state.activity, queued },
+			};
+		}
+		case "compaction_start": {
+			if (state.activity.compaction) return state;
+			return {
+				...state,
+				activity: { ...state.activity, compaction: true },
+			};
+		}
+		case "compaction_end": {
+			if (!state.activity.compaction) return state;
+			return {
+				...state,
+				activity: { ...state.activity, compaction: false },
+			};
+		}
+		case "auto_retry_start": {
+			const retry = {
+				attempt: event.attempt,
+				maxAttempts: event.maxAttempts,
+			};
+			const cur = state.activity.retry;
+			if (
+				cur !== null &&
+				cur.attempt === retry.attempt &&
+				cur.maxAttempts === retry.maxAttempts
+			)
+				return state;
+			return { ...state, activity: { ...state.activity, retry } };
+		}
+		case "auto_retry_end": {
+			if (state.activity.retry === null) return state;
+			return { ...state, activity: { ...state.activity, retry: null } };
+		}
 		case "turn_start":
 		case "turn_end":
-		case "queue_update":
 		case "entry_appended":
 		case "session_info_changed":
 		case "thinking_level_changed":
-		case "compaction_start":
-		case "compaction_end":
-		case "auto_retry_start":
-		case "auto_retry_end":
 			// Known but not rendered in the transcript stream.
 			return state;
 		default: {

@@ -47,6 +47,7 @@ import {
 	type WorkingStyleId,
 } from "./components/WorkingIndicator";
 import { InitializingIndicator } from "./components/InitializingIndicator";
+import { TurnActivityIndicatorMemo } from "./components/TurnActivityIndicator";
 import { setLang, type Lang } from "./i18n";
 
 const CWD_KEY = "pi-plus:cwd";
@@ -1048,9 +1049,13 @@ export default function App(): React.JSX.Element {
 										),
 									)}
 									{/* working — follows the agent's content: always at the bottom of
-									    the thread while the turn runs (Claude Code style) */}
+									    the thread while the turn runs (Claude Code style). The activity
+									    chips above it surface what the agent is doing this instant
+									    (compacting / retrying / queued) so a mid-turn compaction or
+									    auto-retry never reads as "stuck". */}
 									{running && (
-										<div className="mt-1 mb-4 ml-8">
+										<div className="mt-1 mb-4 ml-8 flex flex-col items-start gap-2">
+											<TurnActivityIndicatorMemo activity={transcript.activity} />
 											<WorkingIndicator style={workingStyle} />
 										</div>
 									)}
