@@ -101,7 +101,7 @@ export function Markdown({ text }: { text: string }): React.JSX.Element {
 			),
 			li: ({ children }) => <li>{children}</li>,
 			blockquote: ({ children }) => (
-				<blockquote className="my-2 border-l-2 border-ink-600 pl-3 text-ink-400">
+				<blockquote className="my-2 border-l-2 border-accent-500/40 pl-3 text-ink-400">
 					{children}
 				</blockquote>
 			),

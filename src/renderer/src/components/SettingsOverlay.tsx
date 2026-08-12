@@ -25,6 +25,8 @@ import {
 	MIN_INTERFACE_SIZE,
 } from "../fonts";
 import { FontFamilyPicker } from "./FontFamilyPicker";
+import { Select } from "./Select";
+import { Toggle } from "./Toggle";
 import {
 	WORKING_STYLES,
 	WorkingIndicator,
@@ -228,17 +230,15 @@ function SectionContent({
 							<div className={label}>Theme</div>
 							<div className={desc}>{t("theme_desc")}</div>
 						</div>
-						<select
-							value={theme}
-							onChange={(e) => onThemeChange(e.target.value as ThemeId)}
-							className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none"
-						>
-							{THEMES.map((t) => (
-								<option key={t.id} value={t.id}>
-									{t.label}
-								</option>
-							))}
-						</select>
+							<Select
+								value={theme}
+								onChange={(v) => onThemeChange(v as ThemeId)}
+								options={THEMES.map((th) => ({
+									value: th.id,
+									label: th.label,
+								}))}
+								ariaLabel={t("theme_desc")}
+							/>
 					</div>
 					<div className="px-4 pt-3 pb-1 text-[10px] font-medium tracking-widest text-ink-500 uppercase">
 						{t("typography")}
@@ -266,7 +266,7 @@ function SectionContent({
 										const v = Number(e.target.value);
 										if (Number.isFinite(v)) onFontSizeInterfaceChange(v);
 									}}
-									className="w-14 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none focus:border-ink-600"
+									className="w-14 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-center text-[12px] text-ink-200 outline-none transition-colors duration-150 hover:border-ink-600 focus:border-accent-400 focus:ring-2 focus:ring-accent-500/25"
 								/>
 								<span className="text-[11px] text-ink-500">px</span>
 							</label>
@@ -296,7 +296,7 @@ function SectionContent({
 										const v = Number(e.target.value);
 										if (Number.isFinite(v)) onFontSizeCodeChange(v);
 									}}
-									className="w-14 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none focus:border-ink-600"
+									className="w-14 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-center text-[12px] text-ink-200 outline-none transition-colors duration-150 hover:border-ink-600 focus:border-accent-400 focus:ring-2 focus:ring-accent-500/25"
 								/>
 								<span className="text-[11px] text-ink-500">px</span>
 							</label>
@@ -307,10 +307,15 @@ function SectionContent({
 							<div className={label}>{t("message_density")}</div>
 							<div className={desc}>{t("message_density_desc")}</div>
 						</div>
-						<select className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none">
-							<option>Comfortable</option>
-							<option>Compact</option>
-						</select>
+							<Select
+								value="comfortable"
+								onChange={() => {}}
+								options={[
+									{ value: "comfortable", label: "Comfortable" },
+									{ value: "compact", label: "Compact" },
+								]}
+								ariaLabel={t("message_density")}
+							/>
 					</div>
 					<div className={row}>
 						<div>
@@ -322,19 +327,18 @@ function SectionContent({
 							<div className="flex h-6 w-24 items-center justify-center rounded-md border border-ink-700 bg-ink-950">
 								<WorkingIndicator style={workingStyle} />
 							</div>
-							<select
-								value={workingStyle}
-								onChange={(e) =>
-									onWorkingStyleChange(e.target.value as WorkingStyleId)
-								}
-								className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none"
-							>
-								{WORKING_STYLES.map((w) => (
-									<option key={w.id} value={w.id} title={w.desc}>
-										{w.label}
-									</option>
-								))}
-							</select>
+								<Select
+									value={workingStyle}
+									onChange={(v) =>
+										onWorkingStyleChange(v as WorkingStyleId)
+									}
+									options={WORKING_STYLES.map((w) => ({
+										value: w.id,
+										label: w.label,
+										title: w.desc,
+									}))}
+									ariaLabel={t("working_indicator")}
+								/>
 						</div>
 					</div>
 					<div className={row}>
@@ -342,11 +346,7 @@ function SectionContent({
 							<div className={label}>{t("show_thinking")}</div>
 							<div className={desc}>{t("show_thinking_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
-							defaultChecked
-							className="h-4 w-4 accent-accent-500"
-						/>
+						<Toggle defaultChecked aria-label={t("show_thinking")} />
 					</div>
 				</div>
 			);
@@ -358,41 +358,27 @@ function SectionContent({
 							<div className={label}>{t("default_model")}</div>
 							<div className={desc}>{t("default_model_desc")}</div>
 						</div>
-						<div className="relative">
-							<select
-								value={currentModel}
-								onChange={(e) => onSelectModel(e.target.value)}
-								className="appearance-none rounded-md border border-ink-700 bg-ink-900 py-1 pr-7 pl-2 font-mono text-[12px] text-ink-200 outline-none hover:border-ink-600 max-w-[260px]"
-							>
-								{Array.from(new Set(models.map((m) => m.provider))).map(
-									(provider) => (
-										<optgroup key={provider} label={provider}>
-											{models
-												.filter((m) => m.provider === provider)
-												.map((m) => (
-													<option
-														key={`${m.provider}/${m.id}`}
-														value={`${m.provider}/${m.id}`}
-													>
-														{m.id}
-													</option>
-												))}
-										</optgroup>
-									),
-								)}
-							</select>
-						</div>
+						<Select
+							value={currentModel}
+							onChange={onSelectModel}
+							className="font-mono max-w-[260px]"
+							ariaLabel={t("default_model")}
+							options={models.map((m) => ({
+								value: `${m.provider}/${m.id}`,
+								label: m.id,
+								group: m.provider,
+							}))}
+						/>
 					</div>
 					<div className={row}>
 						<div>
 							<div className={label}>{t("auto_compaction")}</div>
 							<div className={desc}>{t("auto_compaction_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
+						<Toggle
 							checked={autoCompaction}
-							onChange={(e) => onToggleCompaction(e.target.checked)}
-							className="h-4 w-4 accent-accent-500"
+							onChange={onToggleCompaction}
+							aria-label={t("auto_compaction")}
 						/>
 					</div>
 					<div className={row}>
@@ -400,11 +386,10 @@ function SectionContent({
 							<div className={label}>{t("auto_retry")}</div>
 							<div className={desc}>{t("auto_retry_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
+						<Toggle
 							checked={autoRetry}
-							onChange={(e) => onToggleRetry(e.target.checked)}
-							className="h-4 w-4 accent-accent-500"
+							onChange={onToggleRetry}
+							aria-label={t("auto_retry")}
 						/>
 					</div>
 				</div>
@@ -438,7 +423,7 @@ function SectionContent({
 							<div className={label}>{t("session_storage")}</div>
 							<div className={desc}>{t("session_storage_desc")}</div>
 						</div>
-						<button className="rounded-md border border-ink-700 px-2 py-1 text-[12px] text-ink-300 hover:bg-ink-700">
+						<button className="rounded-md border border-ink-700 px-2 py-1 text-[12px] text-ink-300 transition-all duration-150 hover:border-ink-600 hover:bg-ink-800 active:scale-95">
 							{t("open_folder")}
 						</button>
 					</div>
@@ -447,11 +432,7 @@ function SectionContent({
 							<div className={label}>{t("auto_title")}</div>
 							<div className={desc}>{t("auto_title_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
-							defaultChecked
-							className="h-4 w-4 accent-accent-500"
-						/>
+						<Toggle defaultChecked aria-label={t("auto_title")} />
 					</div>
 				</div>
 			);
@@ -503,32 +484,32 @@ function SectionContent({
 							<div className={label}>{t("default_branch")}</div>
 							<div className={desc}>{t("default_branch_desc")}</div>
 						</div>
-						<select className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none">
-							<option>main</option>
-							<option>dev</option>
-						</select>
+						<Select
+							value="main"
+							onChange={() => {}}
+							options={[
+								{ value: "main", label: "main" },
+								{ value: "dev", label: "dev" },
+							]}
+							ariaLabel={t("default_branch")}
+						/>
 					</div>
 					<div className={row}>
 						<div>
 							<div className={label}>{t("show_diffs_inline")}</div>
 							<div className={desc}>{t("show_diffs_inline_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
-							defaultChecked
-							className="h-4 w-4 accent-accent-500"
-						/>
+						<Toggle defaultChecked aria-label={t("show_diffs_inline")} />
 					</div>
 					<div className={row}>
 						<div>
 							<div className={label}>{t("wrap_long_lines")}</div>
 							<div className={desc}>{t("wrap_long_lines_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
+						<Toggle
 							checked={diffWrap}
-							onChange={(e) => onDiffWrapChange(e.target.checked)}
-							className="h-4 w-4 accent-accent-500"
+							onChange={onDiffWrapChange}
+							aria-label={t("wrap_long_lines")}
 						/>
 					</div>
 				</div>
@@ -577,17 +558,12 @@ function SectionContent({
 							<div className={label}>{t("language")}</div>
 							<div className={desc}>{t("language_desc")}</div>
 						</div>
-						<select
+						<Select
 							value={lang}
-							onChange={(e) => onLangChange(e.target.value as Lang)}
-							className="rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none"
-						>
-							{LANGS.map((l) => (
-								<option key={l.id} value={l.id}>
-									{l.label}
-								</option>
-							))}
-						</select>
+							onChange={(v) => onLangChange(v as Lang)}
+							options={LANGS.map((l) => ({ value: l.id, label: l.label }))}
+							ariaLabel={t("language")}
+						/>
 					</div>
 					<div className={row}>
 						<div>
@@ -603,11 +579,7 @@ function SectionContent({
 							<div className={label}>{t("launch_on_startup")}</div>
 							<div className={desc}>{t("launch_on_startup_desc")}</div>
 						</div>
-						<input
-							type="checkbox"
-							defaultChecked
-							className="h-4 w-4 accent-accent-500"
-						/>
+						<Toggle defaultChecked aria-label={t("launch_on_startup")} />
 					</div>
 				</div>
 			);

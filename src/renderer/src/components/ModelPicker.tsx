@@ -2,13 +2,13 @@ import { useState } from "react";
 import {
 	IconX,
 	IconSearch,
-	IconChevronDown,
 	IconBrain,
 	IconPlus,
 	IconCheck,
 } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
+import { Select } from "./Select";
 
 export interface ModelInfo {
 	provider: string;
@@ -231,23 +231,15 @@ function ModelPickerDialog({
 						<div className="flex items-center gap-2">
 							<IconBrain size={13} className="text-ink-500" />
 							<span className="text-[12px] text-ink-300">Thinking effort</span>
-							<div className="relative">
-								<select
-									value={thinkingLevel}
-									onChange={(e) => onThinkingChange(e.target.value)}
-									className="appearance-none rounded-md border border-ink-700 bg-ink-900 py-1 pr-6 pl-2 text-[12px] text-ink-200 outline-none hover:border-ink-600"
-								>
-									{thinkingLevels.map((l) => (
-										<option key={l} value={l}>
-											{THINKING_LABEL[l] ?? l}
-										</option>
-									))}
-								</select>
-								<IconChevronDown
-									size={11}
-									className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-ink-500"
-								/>
-							</div>
+							<Select
+								value={thinkingLevel}
+								onChange={onThinkingChange}
+								options={thinkingLevels.map((l) => ({
+									value: l,
+									label: THINKING_LABEL[l] ?? l,
+								}))}
+								ariaLabel="Thinking effort"
+							/>
 						</div>
 						<button className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200">
 							<IconPlus size={12} /> Add provider

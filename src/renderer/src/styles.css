@@ -310,6 +310,17 @@ body {
 	background: transparent;
 }
 
+/* Number inputs: drop the OS spinner (clashes with the dark theme). Arrow
+   keys still step the value when focused, so the control stays functional. */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+	-webkit-appearance: none;
+	margin: 0;
+}
+input[type="number"] {
+	-moz-appearance: textfield;
+}
+
 /* Syntax highlighting — themed .hljs tokens (highlight.js). Uses CSS vars
    so token colors adapt to every data-theme; shared by the Files editor and
    rehype-highlight'd markdown code blocks. */

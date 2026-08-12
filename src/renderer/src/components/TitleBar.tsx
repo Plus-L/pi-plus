@@ -37,7 +37,7 @@ export function TitleBar({
 			<div className="flex items-center gap-1 px-1.5 [-webkit-app-region:no-drag]">
 				<button
 					onClick={onToggleLeft}
-					className="flex h-7 w-7 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
+					className="flex h-7 w-7 items-center justify-center rounded-md text-ink-500 transition-all duration-150 hover:bg-ink-700 hover:text-ink-200 active:scale-95"
 					title={leftCollapsed ? "Expand sidebar" : "Collapse sidebar"}
 				>
 					{leftCollapsed ? (
@@ -65,7 +65,7 @@ export function TitleBar({
 				<OpenMenu cwd={cwd} />
 				<button
 					onClick={onToggleRight}
-					className="flex h-7 w-7 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
+					className="flex h-7 w-7 items-center justify-center rounded-md text-ink-500 transition-all duration-150 hover:bg-ink-700 hover:text-ink-200 active:scale-95"
 					title={rightCollapsed ? "Expand panel" : "Collapse panel"}
 				>
 					{rightCollapsed ? (

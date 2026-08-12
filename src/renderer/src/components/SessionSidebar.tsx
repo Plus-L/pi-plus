@@ -315,12 +315,25 @@ export function SessionSidebar({
 												onKeyDown={(e) => {
 													if (e.key === "Enter") onSelect(s.path);
 												}}
-												className={`group relative mb-0.5 flex w-full cursor-pointer flex-col rounded-md px-2 py-1.5 text-left transition-colors ${active ? "bg-ink-700/70" : "hover:bg-ink-700/40"}`}
+												className={`group relative mb-0.5 flex w-full cursor-pointer flex-col rounded-md px-2 py-1.5 text-left transition-colors ${active ? "bg-ink-700/70" : "hover:bg-ink-700/40 active:bg-ink-700/60"}`}
 											>
-												{/* Active marker: the single accent moment in the rail */}
-												{active && (
-													<span className="absolute top-1/2 -left-[9px] h-4 w-[2px] -translate-y-1/2 rounded-full bg-accent-400" />
-												)}
+												{/* Active marker: one shared bar springs between rows (layoutId,
+												    transform-based) on switch — mirrors the session-tab-accent
+												    pattern. Static under reduced motion. */}
+												{active &&
+													(reduce ? (
+														<span className="absolute top-1/2 -left-[9px] h-4 w-[2px] -translate-y-1/2 rounded-full bg-accent-400" />
+													) : (
+														<motion.span
+															layoutId="session-active-marker"
+															className="absolute top-1/2 -left-[9px] h-4 w-[2px] -translate-y-1/2 rounded-full bg-accent-400"
+															transition={{
+																type: "spring",
+																stiffness: 520,
+																damping: 42,
+															}}
+														/>
+													))}
 												<div className="flex items-center justify-between gap-2">
 													<span
 														className={`truncate text-[12px] ${active ? "text-ink-100" : "text-ink-200"}`}

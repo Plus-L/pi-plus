@@ -88,9 +88,21 @@ export function ToolCard({ tool, onOpenDiff }: Props): React.JSX.Element {
 		tool.args !== undefined ? argsSummary(tool.args) : { text: "" };
 	const output = tool.output !== undefined ? resultText(tool.output) : "";
 	const showOutput = !tool.status.includes("running") && output !== "";
+	// Status rail: a permanent 2px left edge that takes the status colour
+	// (info while running, err on failure, neutral when done) so state reads
+	// through structure, not just the 12px status glyph. The colour animates
+	// when a tool settles (transition-colors on the container below).
+	const statusEdge =
+		tool.status === "running"
+			? "border-l-info-400/70"
+			: tool.status === "error"
+				? "border-l-err-500/70"
+				: "";
 
 	return (
-		<div className="mb-1.5 max-w-[85%] overflow-hidden rounded-lg border border-ink-700/60 bg-ink-900/50">
+		<div
+			className={`mb-1.5 max-w-[85%] overflow-hidden rounded-lg border border-l-2 border-ink-700/60 bg-ink-900/50 transition-colors ${statusEdge}`}
+		>
 			<button
 				onClick={() => setOpen((v) => !v)}
 				className="group flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-ink-800/40"
