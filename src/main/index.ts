@@ -4,6 +4,12 @@ import { fileURLToPath } from "node:url";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { RpcClient, SessionManager } from "@earendil-works/pi-coding-agent";
+import {
+	deleteSessionFile,
+	deleteProjectDir,
+	resolveSpawnCwd,
+} from "./sessionStore";
+import { computeUsageStats, type UsageRange } from "./usageStats";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import {
 	registerPtyIpc,
@@ -29,8 +35,19 @@ const appIcon = join(
 );
 
 let mainWindow: BrowserWindow | null = null;
+// Per-tab engine registry. `client` always points at the ACTIVE tab's engine,
+// so the existing IPC handlers (`client?.method()`) route to whichever
+// session the user is viewing with no per-call routing. Switching tabs just
+// swaps the pointer — no process restart, so no SIGTERM on in-flight requests
+// (the bug that flooded the console on every cross-project tab click).
 let client: RpcClient | null = null;
-let agentCwd: string | null = null;
+let activeTabId: string | null = null;
+let activeCwd: string | null = null;
+interface EngineHandle {
+	client: RpcClient;
+	cwd: string;
+}
+const engines = new Map<string, EngineHandle>();
 
 function createWindow(): void {
 	mainWindow = new BrowserWindow({
@@ -86,12 +103,13 @@ function createWindow(): void {
 	}
 }
 
-/** Forward every agent session event to the renderer. */
-function relayEvents(): void {
-	if (!client) return;
-	client.onEvent((event) => {
+/** Forward one engine's session events to the renderer, tagged with its tab
+ *  id so the renderer routes each to the owning tab (enables parallel runs:
+ *  tab A can generate while the user views tab B). */
+function relayEvents(tabId: string, c: RpcClient): void {
+	c.onEvent((event) => {
 		if (!mainWindow || mainWindow.isDestroyed()) return;
-		mainWindow.webContents.send("pi:event", event);
+		mainWindow.webContents.send("pi:event", { tabId, event });
 	});
 }
 
@@ -103,29 +121,70 @@ function resolveCliPath(): string {
 	return join(pkgRoot, "dist/cli.js");
 }
 
-async function startAgent(cwd: string): Promise<void> {
-	agentCwd = cwd;
-	if (client) {
-		await client.stop();
-	}
-	const cliPath = resolveCliPath();
-	client = new RpcClient({ cwd, cliPath });
-	await client.start();
-	relayEvents();
-	// Terminal / files / git all operate relative to the agent's cwd.
+/** Re-root fs/git/terminal to a cwd, only when it actually changed. */
+function applyCwd(cwd: string): void {
+	if (cwd === activeCwd) return;
+	activeCwd = cwd;
 	setFsRoot(cwd);
 	setGitRoot(cwd);
-	spawnTerminal(cwd);
-	// Warm the terminal env probe cache (shell profile PATH) in the
-	// background so the first terminal open doesn't wait on it.
+	void spawnTerminal(cwd);
+}
+
+/** Spawn (or re-spawn) an independent engine for one tab in `cwd` and make it
+ *  the active engine. Each tab owns its own pi process; switching tabs swaps
+ *  the active pointer instead of restarting anything. */
+async function startAgent(tabId: string, cwd: string): Promise<void> {
+	// Drop any previous engine for this tab (project re-point / re-spawn).
+	const prev = engines.get(tabId);
+	if (prev) {
+		engines.delete(tabId);
+		await prev.client.stop().catch(() => undefined);
+	}
+	// spawn() throws ENOENT on a stale cwd even when the `node` binary resolves
+	// (uv_spawn fails), so fall back to the last known-good dir before spawning.
+	const validCwd = resolveSpawnCwd(
+		cwd,
+		activeCwd,
+		process.env.HOME ?? process.env.USERPROFILE ?? process.cwd(),
+	);
+	const c = new RpcClient({ cwd: validCwd, cliPath: resolveCliPath() });
+	await c.start();
+	relayEvents(tabId, c);
+	engines.set(tabId, { client: c, cwd: validCwd });
+	activeTabId = tabId;
+	client = c;
+	applyCwd(validCwd);
+	// Warm the terminal env probe cache (shell profile PATH) in the background.
 	void resolveTerminalEnv().catch(() => undefined);
 }
 
+/** Make an already-spawned tab's engine the active one (no spawn, no restart). */
+function setActiveEngine(tabId: string): void {
+	const h = engines.get(tabId);
+	if (!h) return;
+	activeTabId = tabId;
+	client = h.client;
+	applyCwd(h.cwd);
+}
+
+/** Stop a tab's engine on close. */
+async function stopEngine(tabId: string): Promise<void> {
+	const h = engines.get(tabId);
+	if (!h) return;
+	engines.delete(tabId);
+	await h.client.stop().catch(() => undefined);
+	if (activeTabId === tabId) {
+		activeTabId = null;
+		client = null;
+	}
+}
+
 function teardown(): void {
-	const c = client;
+	for (const [, h] of engines) void h.client.stop().catch(() => undefined);
+	engines.clear();
 	client = null;
+	activeTabId = null;
 	killTerminal();
-	if (c) void c.stop();
 }
 
 /** List historical sessions for the current project. Sessions live as
@@ -199,6 +258,14 @@ async function sessionDirOf(c: RpcClient | null): Promise<string | null> {
 	}
 }
 
+// --- Session / project deletion -------------------------------------
+// Sessions are plain `<id>.jsonl` files inside a per-cwd project directory
+// under <agentDir>/sessions. pi has no delete RPC, so deletion is a file op.
+// The project dir derives from cwd with pi's own encoding (session-manager's
+// getDefaultSessionDirPath); we re-derive it here and validate the result
+// before touching the filesystem, so a malformed cwd can never escape the
+// sessions root.
+
 /** A slash command the engine knows about (skill / prompt template / extension). */
 export interface RpcCommandInfo {
 	name: string;
@@ -235,7 +302,23 @@ app.whenReady().then(() => {
 	registerGitIpc(() => client);
 	registerBrowserIpc();
 
-	ipcMain.handle("pi:start", (_e, cwd: string) => startAgent(cwd));
+	ipcMain.handle("pi:start", (_e, tabId: string, cwd: string) =>
+		startAgent(tabId, cwd),
+	);
+	// Make an existing tab's engine the active one (tab switch — no restart).
+	ipcMain.handle("pi:setActiveEngine", (_e, tabId: string) =>
+		setActiveEngine(tabId),
+	);
+	// Stop a tab's engine on close.
+	ipcMain.handle("pi:stopEngine", (_e, tabId: string) => stopEngine(tabId));
+	// Directory-exists check (renderer guards sessions whose project moved).
+	ipcMain.handle("pi:pathExists", (_e, p: string) => {
+		try {
+			return existsSync(p) && statSync(p).isDirectory();
+		} catch {
+			return false;
+		}
+	});
 	ipcMain.handle(
 		"pi:getHomeDir",
 		() => process.env.HOME ?? process.env.USERPROFILE ?? process.cwd(),
@@ -250,8 +333,17 @@ app.whenReady().then(() => {
 	ipcMain.handle("pi:getState", () => client?.getState());
 	ipcMain.handle("pi:getMessages", () => client?.getMessages());
 	ipcMain.handle("pi:getSessionStats", () => client?.getSessionStats());
+	ipcMain.handle("pi:getUsageStats", (_e, range: UsageRange) =>
+		computeUsageStats(range),
+	);
 	ipcMain.handle("pi:listSessions", () => listSessions());
 	ipcMain.handle("pi:listAllSessions", () => listAllSessions());
+	ipcMain.handle("pi:deleteSession", (_e, path: string) =>
+		deleteSessionFile(path),
+	);
+	ipcMain.handle("pi:deleteProject", (_e, cwd: string) =>
+		deleteProjectDir(cwd),
+	);
 	ipcMain.handle("pi:switchSession", (_e, sessionPath: string) =>
 		client?.switchSession(sessionPath),
 	);
@@ -337,13 +429,14 @@ app.whenReady().then(() => {
 			},
 		);
 	});
-	// /reload — no engine reload RPC exists, so re-spawn the agent process.
-	// Extensions/skills/prompts load at process start, so this reloads them.
-	// ponytail: full process restart (resets in-memory session); a proper
-	// runtime `reload` RPC would be cheaper once the engine exposes one.
-	ipcMain.handle("pi:reload", () =>
-		agentCwd ? startAgent(agentCwd) : Promise.resolve(),
-	);
+	// /reload — re-spawn the active tab's engine (its cwd is preserved in the
+	// registry, so no renderer round-trip is needed).
+	ipcMain.handle("pi:reload", async () => {
+		if (activeTabId) {
+			const h = engines.get(activeTabId);
+			if (h) await startAgent(activeTabId, h.cwd);
+		}
+	});
 
 	app.on("activate", () => {
 		if (BrowserWindow.getAllWindows().length === 0) createWindow();

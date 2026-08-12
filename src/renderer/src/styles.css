@@ -352,23 +352,6 @@ body {
 	animation: pi-dot 1s ease-in-out infinite;
 }
 
-/* Ready-state halo: slow expanding ping ring behind the live status dot.
-   The global reduced-motion media query above freezes it. */
-@keyframes pi-ping {
-	0% {
-		transform: scale(1);
-		opacity: 0.55;
-	}
-	75%,
-	100% {
-		transform: scale(2.2);
-		opacity: 0;
-	}
-}
-.pi-ping {
-	animation: pi-ping 2.2s ease-out infinite;
-}
-
 /* Ambient depth for the home surface: one slow, near-invisible
    accent glow. Fixed layer, never on a scrolling container. */
 .ambient-glow {

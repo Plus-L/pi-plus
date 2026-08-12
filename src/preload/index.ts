@@ -7,7 +7,12 @@ import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
  * through window.piDock.
  */
 const api = {
-	start: (cwd: string) => ipcRenderer.invoke("pi:start", cwd),
+	start: (tabId: string, cwd: string) =>
+		ipcRenderer.invoke("pi:start", tabId, cwd),
+	setActiveEngine: (tabId: string) =>
+		ipcRenderer.invoke("pi:setActiveEngine", tabId),
+	stopEngine: (tabId: string) => ipcRenderer.invoke("pi:stopEngine", tabId),
+	pathExists: (p: string) => ipcRenderer.invoke("pi:pathExists", p),
 	getHomeDir: () => ipcRenderer.invoke("pi:getHomeDir"),
 	prompt: (message: string) => ipcRenderer.invoke("pi:prompt", message),
 	steer: (message: string) => ipcRenderer.invoke("pi:steer", message),
@@ -17,8 +22,12 @@ const api = {
 	getState: () => ipcRenderer.invoke("pi:getState"),
 	getMessages: () => ipcRenderer.invoke("pi:getMessages"),
 	getSessionStats: () => ipcRenderer.invoke("pi:getSessionStats"),
+	getUsageStats: (range: "7d" | "30d" | "all") =>
+		ipcRenderer.invoke("pi:getUsageStats", range),
 	listSessions: () => ipcRenderer.invoke("pi:listSessions"),
 	listAllSessions: () => ipcRenderer.invoke("pi:listAllSessions"),
+	deleteSession: (path: string) => ipcRenderer.invoke("pi:deleteSession", path),
+	deleteProject: (cwd: string) => ipcRenderer.invoke("pi:deleteProject", cwd),
 	switchSession: (sessionPath: string) =>
 		ipcRenderer.invoke("pi:switchSession", sessionPath),
 	getAvailableModels: () => ipcRenderer.invoke("pi:getAvailableModels"),
@@ -68,9 +77,13 @@ const api = {
 	minimizeWindow: () => ipcRenderer.send("win:minimize"),
 	toggleMaximizeWindow: () => ipcRenderer.send("win:toggleMaximize"),
 	closeWindow: () => ipcRenderer.send("win:close"),
-	onEvent: (listener: (event: JsonAgentSessionEvent) => void) => {
-		const handler = (_e: unknown, event: JsonAgentSessionEvent) =>
-			listener(event);
+	onEvent: (
+		listener: (e: { tabId: string; event: JsonAgentSessionEvent }) => void,
+	) => {
+		const handler = (
+			_e: unknown,
+			payload: { tabId: string; event: JsonAgentSessionEvent },
+		) => listener(payload);
 		ipcRenderer.on("pi:event", handler);
 		return () => ipcRenderer.removeListener("pi:event", handler);
 	},

@@ -1,4 +1,6 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { motion, useReducedMotion, AnimatePresence } from "motion/react";
+import { useEscapeClose } from "./useEscapeClose";
 import {
 	IconPlus,
 	IconSearch,
@@ -7,6 +9,8 @@ import {
 	IconSettings,
 	IconFolderOpen,
 	IconChevronRight,
+	IconChevronsDownLeft,
+	IconTrash,
 } from "@tabler/icons-react";
 
 export interface SessionInfo {
@@ -24,6 +28,8 @@ interface Props {
 	/** Start a brand-new session in the given project (cwd). */
 	onNewProjectSession: (cwd: string) => void;
 	onOpenSettings: () => void;
+	onDeleteSession: (path: string) => void;
+	onDeleteProject: (cwd: string) => void;
 	sessions: SessionInfo[];
 }
 
@@ -65,10 +71,23 @@ export function SessionSidebar({
 	onNewSession,
 	onNewProjectSession,
 	onOpenSettings,
+	onDeleteSession,
+	onDeleteProject,
 	sessions,
 }: Props): React.JSX.Element {
 	const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 	const [query, setQuery] = useState("");
+	// Pending destructive action awaiting confirmation in the dialog.
+	const [pending, setPending] = useState<{
+		kind: "session" | "project";
+		name: string;
+		/** session: file path; project: cwd */
+		target: string;
+		count: number;
+	} | null>(null);
+	// Close the confirm dialog on Escape / click-outside (gated to when open).
+	useEscapeClose(pending !== null, () => setPending(null));
+	const reduce = useReducedMotion();
 
 	// Filter sessions by name, then regroup (drop empty projects).
 	// Query stays local — typing re-renders only this subtree.
@@ -89,11 +108,63 @@ export function SessionSidebar({
 		});
 	}
 
+	// ------------------------------------------------------------------
+	// Persist the last-open project; restore it (and only it) on restart.
+	// ------------------------------------------------------------------
+	const LAST_PROJECT_KEY = "pi-plus:last-project";
+	// Read once at mount; the restore effect runs only the first time real
+	// projects appear, so later toggle/search changes are never overridden.
+	let restoredProject = null;
+	try {
+		restoredProject = localStorage.getItem(LAST_PROJECT_KEY);
+	} catch {
+		/* ignore */
+	}
+	const restoredProjectRef = useRef<string | null>(restoredProject);
+	const didRestoreRef = useRef(false);
+	useEffect(() => {
+		if (didRestoreRef.current || projects.length === 0) return;
+		didRestoreRef.current = true;
+		const saved = restoredProjectRef.current;
+		// Only the saved project stays expanded; collapse every other. On a
+		// first-ever launch (no saved project yet) leave the default (all open).
+		if (saved && projects.some((p) => p.cwd === saved)) {
+			setCollapsed(
+				new Set(projects.filter((p) => p.cwd !== saved).map((p) => p.cwd)),
+			);
+		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot on first load
+	}, [projects]);
+
+	// Remember which project the active session belongs to, so a future restart
+	// re-opens just that project. Auto-expanding it keeps actively-opened
+	// projects visible in the rail too (a session you switch to shows its folder).
+	useEffect(() => {
+		const activeCwd =
+			activeId && sessions.find((s) => s.path === activeId)?.cwd;
+		if (!activeCwd) return;
+		try {
+			localStorage.setItem(LAST_PROJECT_KEY, activeCwd);
+		} catch {
+			/* ignore */
+		}
+		setCollapsed((prev) => {
+			if (!prev.has(activeCwd)) return prev;
+			const next = new Set(prev);
+			next.delete(activeCwd);
+			return next;
+		});
+	}, [activeId, sessions]);
+
+	function collapseAll(): void {
+		setCollapsed(new Set(projects.map((p) => p.cwd)));
+	}
+
 	return (
 		<aside className="flex h-full w-full shrink-0 flex-col border-r border-ink-700/50 bg-ink-900">
 			{/* Search + new session (t3code pattern: no brand, tools on top) */}
 			<div className="flex items-center gap-1.5 px-3 pt-3 pb-2">
-				<div className="flex h-8 flex-1 items-center gap-1.5 rounded-md border border-ink-700/60 bg-ink-850 px-2.5 transition-colors focus-within:border-ink-600">
+				<div className="flex h-8 flex-1 items-center gap-1.5 rounded-md border border-ink-700/60 bg-ink-850 px-2.5">
 					<IconSearch size={14} className="shrink-0 text-ink-500" />
 					<input
 						value={query}
@@ -122,8 +193,19 @@ export function SessionSidebar({
 
 			{/* Projects (folders) with sessions nested */}
 			<div className="flex-1 overflow-y-auto px-2 pb-2">
-				<div className="px-2 pb-1 text-[10px] font-medium tracking-widest text-ink-500 uppercase">
-					{sessions.length === 0 ? "No sessions" : "Projects"}
+				<div className="flex items-center justify-between px-2 pb-1">
+					<span className="text-[10px] font-medium tracking-widest text-ink-500 uppercase">
+						{sessions.length === 0 ? "No sessions" : "Projects"}
+					</span>
+					{sessions.length > 0 && (
+						<button
+							onClick={collapseAll}
+							className="flex items-center gap-1 rounded px-1 py-0.5 text-[10px] text-ink-500 transition-colors hover:text-ink-200"
+							title="Collapse all projects"
+						>
+							<IconChevronsDownLeft size={13} />
+						</button>
+					)}
 				</div>
 				{projects.map((project) => {
 					const isCollapsed = collapsed.has(project.cwd);
@@ -153,7 +235,9 @@ export function SessionSidebar({
 										{project.name}
 									</span>
 								</button>
-								{/* Session count by default; the "+" takes its place on hover. */}
+								{/* Session count by default; on hover reveal new-session (+)
+								    and delete-project (trash). The active session's project
+								    can't be deleted, so its trash is disabled. */}
 								<span className="ml-auto flex shrink-0 items-center gap-0.5">
 									<span className="font-mono text-[10px] text-ink-600 group-hover:hidden">
 										{project.sessions.length}
@@ -165,46 +249,92 @@ export function SessionSidebar({
 									>
 										<IconPlus size={14} />
 									</button>
+									<button
+										onClick={(e) => {
+											e.stopPropagation();
+											setPending({
+												kind: "project",
+												name: project.name,
+												target: project.cwd,
+												count: project.sessions.length,
+											});
+										}}
+										disabled={hasActive}
+										className="hidden rounded p-0.5 text-ink-500 transition-colors hover:text-err-400 disabled:cursor-not-allowed disabled:text-ink-700 group-hover:block"
+										title={
+											hasActive
+												? "Switch sessions before deleting the active project"
+												: `Delete project ${project.name}`
+										}
+									>
+										<IconTrash size={14} />
+									</button>
 								</span>
 							</div>
 
 							{/* Sessions under this project */}
 							{!isCollapsed && (
 								<div className="ml-3 mt-0.5 border-l border-ink-700/30 pl-2">
-									{project.sessions.map((s) => (
-										<button
-											key={s.path}
-											onClick={() => onSelect(s.path)}
-											className={`group relative mb-0.5 flex w-full flex-col rounded-md px-2 py-1.5 text-left transition-colors ${
-												s.path === activeId
-													? "bg-ink-700/70"
-													: "hover:bg-ink-700/40"
-											}`}
-										>
-											{/* Active marker: the single accent moment in the rail */}
-											{s.path === activeId && (
-												<span className="absolute top-1/2 -left-[9px] h-4 w-[2px] -translate-y-1/2 rounded-full bg-accent-400" />
-											)}
-											<div className="flex items-center justify-between gap-2">
-												<span
-													className={`truncate text-[12px] ${s.path === activeId ? "text-ink-100" : "text-ink-200"}`}
-												>
-													{s.name}
-												</span>
-												<span className="shrink-0 text-[10px] text-ink-500">
-													{formatTime(s.updatedAt)}
-												</span>
-											</div>
-											{s.messageCount !== undefined && (
-												<div className="mt-0.5 flex items-center gap-1 text-[10px] text-ink-500">
-													<IconStack2 size={10} />
-													<span className="truncate font-mono">
-														{s.messageCount} messages
+									{project.sessions.map((s) => {
+										const active = s.path === activeId;
+										return (
+											<div
+												key={s.path}
+												role="button"
+												tabIndex={0}
+												onClick={() => onSelect(s.path)}
+												onKeyDown={(e) => {
+													if (e.key === "Enter") onSelect(s.path);
+												}}
+												className={`group relative mb-0.5 flex w-full cursor-pointer flex-col rounded-md px-2 py-1.5 text-left transition-colors ${active ? "bg-ink-700/70" : "hover:bg-ink-700/40"}`}
+											>
+												{/* Active marker: the single accent moment in the rail */}
+												{active && (
+													<span className="absolute top-1/2 -left-[9px] h-4 w-[2px] -translate-y-1/2 rounded-full bg-accent-400" />
+												)}
+												<div className="flex items-center justify-between gap-2">
+													<span
+														className={`truncate text-[12px] ${active ? "text-ink-100" : "text-ink-200"}`}
+													>
+														{s.name}
+													</span>
+													<span className="flex shrink-0 items-center">
+														<span className="text-[10px] text-ink-500 group-hover:hidden">
+															{formatTime(s.updatedAt)}
+														</span>
+														<button
+															onClick={(e) => {
+																e.stopPropagation();
+																setPending({
+																	kind: "session",
+																	name: s.name,
+																	target: s.path,
+																	count: 1,
+																});
+															}}
+															disabled={active}
+															className="hidden rounded p-0.5 text-ink-500 transition-colors hover:text-err-400 disabled:cursor-not-allowed disabled:text-ink-700 group-hover:block"
+															title={
+																active
+																	? "This is the active session"
+																	: `Delete session ${s.name}`
+															}
+														>
+															<IconTrash size={13} />
+														</button>
 													</span>
 												</div>
-											)}
-										</button>
-									))}
+												{s.messageCount !== undefined && (
+													<div className="mt-0.5 flex items-center gap-1 text-[10px] text-ink-500">
+														<IconStack2 size={10} />
+														<span className="truncate font-mono">
+															{s.messageCount} messages
+														</span>
+													</div>
+												)}
+											</div>
+										);
+									})}
 								</div>
 							)}
 						</div>
@@ -222,6 +352,70 @@ export function SessionSidebar({
 					Settings
 				</button>
 			</div>
+
+			{/* Delete confirmation — destructive, so it insists on an explicit
+			    confirm (Section 4.5 destructive-state discipline). No backdrop-
+			    the rail sits on solid ink, so a scrim over a dimmed rail reads the
+			    same at zero repaint cost. */}
+			<AnimatePresence>
+				{pending && (
+					<motion.div
+						initial={reduce ? false : { opacity: 0 }}
+						animate={{ opacity: 1 }}
+						exit={reduce ? { opacity: 0 } : { opacity: 0 }}
+						transition={{ duration: reduce ? 0 : 0.14 }}
+						className="fixed inset-0 z-50 flex items-center justify-center bg-black/70"
+						onClick={() => setPending(null)}
+					>
+						<motion.div
+							initial={reduce ? false : { opacity: 0, y: 10, scale: 0.97 }}
+							animate={{ opacity: 1, y: 0, scale: 1 }}
+							exit={reduce ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.98 }}
+							transition={
+								reduce
+									? { duration: 0 }
+									: { type: "spring", stiffness: 480, damping: 38 }
+							}
+							className="w-[320px] rounded-xl border border-ink-700 bg-ink-900 p-5 shadow-[0_8px_32px_rgba(0,0,0,0.3)]"
+							onClick={(e) => e.stopPropagation()}
+						>
+							<div className="mb-2 flex items-center gap-2 text-err-400">
+								<IconTrash size={15} />
+								<span className="text-[13px] font-medium text-ink-100">
+									Delete {pending.kind === "project" ? "project" : "session"}?
+								</span>
+							</div>
+							<p className="mb-1 text-[12px] leading-relaxed text-ink-300 break-words">
+								“{pending.name}”
+							</p>
+							<p className="mb-4 text-[11px] leading-relaxed text-ink-500">
+								{pending.count > 1
+									? `This deletes all ${pending.count} sessions in this project. This action can't be undone.`
+									: "This action can't be undone."}
+							</p>
+							<div className="flex justify-end gap-2">
+								<button
+									onClick={() => setPending(null)}
+									className="rounded-md border border-ink-700 px-3 py-1.5 text-[12px] text-ink-300 transition-colors hover:bg-ink-700"
+								>
+									Cancel
+								</button>
+								<button
+									onClick={() => {
+										const p = pending;
+										setPending(null);
+										if (p.kind === "session") onDeleteSession(p.target);
+										else onDeleteProject(p.target);
+									}}
+									className="rounded-md bg-err-500 px-3 py-1.5 text-[12px] font-medium text-ink-100 transition-colors hover:bg-err-400"
+								>
+									Delete
+								</button>
+							</div>
+						</motion.div>
+					</motion.div>
+				)}
+			</AnimatePresence>
 		</aside>
 	);
 }

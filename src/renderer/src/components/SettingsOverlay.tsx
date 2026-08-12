@@ -11,6 +11,7 @@ import {
 	IconArchive,
 	IconSearch,
 	IconRefresh,
+	IconChartBar,
 } from "@tabler/icons-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
@@ -22,9 +23,12 @@ import {
 } from "./WorkingIndicator";
 import type { ModelInfo } from "./ModelPicker";
 import { t, LANGS, type Lang } from "../i18n";
+import { UsageStats } from "./UsageStats";
 
 interface Props {
 	onClose: () => void;
+	/** Section to open initially (e.g. "usage" when launched from Home). */
+	initialSection?: SectionId;
 	cwd: string;
 	theme: ThemeId;
 	onThemeChange: (theme: ThemeId) => void;
@@ -45,7 +49,7 @@ interface Props {
 	onLangChange: (lang: Lang) => void;
 }
 
-type SectionId =
+export type SectionId =
 	| "general"
 	| "appearance"
 	| "models"
@@ -53,6 +57,7 @@ type SectionId =
 	| "source-control"
 	| "connections"
 	| "archived"
+	| "usage"
 	| "keybindings"
 	| "about";
 
@@ -111,6 +116,13 @@ const SECTIONS: {
 		icon: <IconArchive size={14} />,
 		group: "Workspace",
 		keywords: "old sessions history",
+	},
+	{
+		id: "usage",
+		label: "usage",
+		icon: <IconChartBar size={14} />,
+		group: "Workspace",
+		keywords: "stats statistics tokens cost heatmap usage",
 	},
 	{
 		id: "keybindings",
@@ -456,6 +468,12 @@ function SectionContent({
 					</div>
 				</div>
 			);
+		case "usage":
+			return (
+				<div className="p-4">
+					<UsageStats />
+				</div>
+			);
 		default:
 			return (
 				<div>
@@ -511,6 +529,7 @@ function SectionContent({
  */
 export function SettingsOverlay({
 	onClose,
+	initialSection,
 	cwd,
 	theme,
 	onThemeChange,
@@ -530,7 +549,7 @@ export function SettingsOverlay({
 	lang,
 	onLangChange,
 }: Props): React.JSX.Element {
-	const [active, setActive] = useState<SectionId>("general");
+	const [active, setActive] = useState<SectionId>(initialSection ?? "general");
 	const [query, setQuery] = useState("");
 	const groups = ["App", "Workspace"];
 	useEscapeClose(true, onClose);
@@ -579,8 +598,8 @@ export function SettingsOverlay({
 						</button>
 					</div>
 					{/* Search (t3code settingsSearch) */}
-					<div className="px-3 pb-2">
-						<div className="flex items-center gap-1.5 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 focus-within:border-ink-600">
+						<div className="px-3 pb-2">
+							<div className="flex items-center gap-1.5 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 focus-within:border-ink-600">
 							<IconSearch size={12} className="shrink-0 text-ink-600" />
 							<input
 								value={query}
