@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-	GitBranch,
-	ChevronDown,
-	GitCommit,
-	CloudUpload,
-	CloudDownload,
-	GitBranchPlus,
-	GitPullRequest,
-	Sparkles,
-	X,
-	Loader2,
-} from "lucide-react";
+	IconGitBranch,
+	IconChevronDown,
+	IconGitCommit,
+	IconCloudUpload,
+	IconCloudDownload,
+	IconGitPullRequest,
+	IconSparkles,
+	IconX,
+	IconLoader2,
+} from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
 import {
@@ -143,9 +142,9 @@ export function GitActionsControl(): React.JSX.Element {
 				className="flex h-7 items-center gap-1 rounded-md border border-ink-700/60 bg-ink-850 px-2 text-[11px] font-mono text-ink-300 transition-colors hover:bg-ink-700 hover:text-ink-100 disabled:cursor-not-allowed disabled:opacity-40"
 				title={notRepo ? "Not a git repository" : "Git actions"}
 			>
-				<GitBranch size={13} className="text-accent-400" />
+				<IconGitBranch size={13} className="text-accent-400" />
 				<span className="max-w-28 truncate">{branch}</span>
-				<ChevronDown
+				<IconChevronDown
 					size={11}
 					className={`text-ink-600 transition-transform ${menuOpen ? "rotate-180" : ""}`}
 				/>
@@ -163,7 +162,7 @@ export function GitActionsControl(): React.JSX.Element {
 								: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
 						}
 						style={{ transformOrigin: "0 0" }}
-						className="absolute top-full right-0 z-50 mt-1 w-56 overflow-hidden rounded-lg border border-ink-700 bg-ink-850 py-1 shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
+							className="surface-popover absolute top-full right-0 z-50 mt-1 w-56 overflow-hidden py-1"
 					>
 						{error && (
 							<p className="mx-2 mb-1 rounded-md bg-err-500/10 px-2 py-1 text-[11px] text-err-400">
@@ -171,24 +170,24 @@ export function GitActionsControl(): React.JSX.Element {
 							</p>
 						)}
 						<MenuItem
-							icon={<GitCommit size={13} />}
+							icon={<IconGitCommit size={13} />}
 							label="Commit…"
 							disabledReason={commitReason}
 							onClick={() => void openCommit()}
 						/>
 						<MenuItem
-							icon={<CloudUpload size={13} />}
+							icon={<IconCloudUpload size={13} />}
 							label="Push"
 							disabledReason={pushReason}
 							onClick={() => void run("push")}
 						/>
 						<MenuItem
-							icon={<CloudDownload size={13} />}
+							icon={<IconCloudDownload size={13} />}
 							label="Pull"
 							onClick={() => void run("pull")}
 						/>
 						<MenuItem
-							icon={<GitBranchPlus size={13} />}
+							icon={<IconGitBranch size={13} />}
 							label="Create Branch…"
 							disabledReason={notRepo ? "Not a git repository" : null}
 							onClick={() => {
@@ -197,7 +196,7 @@ export function GitActionsControl(): React.JSX.Element {
 							}}
 						/>
 						<MenuItem
-							icon={<GitPullRequest size={13} />}
+							icon={<IconGitPullRequest size={13} />}
 							label="Open PR"
 							disabledReason={prReason}
 							onClick={() => {
@@ -234,9 +233,9 @@ export function GitActionsControl(): React.JSX.Element {
 									title="Generate commit message from the diff (runs in the chat)"
 								>
 									{generating ? (
-										<Loader2 size={12} className="animate-spin" />
+										<IconLoader2 size={12} className="animate-spin" />
 									) : (
-										<Sparkles size={12} />
+										<IconSparkles size={12} />
 									)}
 									Generate
 								</button>
@@ -369,16 +368,19 @@ function Dialog({
 						? { duration: 0 }
 						: { type: "spring", stiffness: 480, damping: 38, mass: 0.9 }
 				}
-				className="flex w-full max-w-md flex-col gap-3 rounded-xl border border-ink-700 bg-ink-900 p-4 shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
+					role="dialog"
+					aria-modal="true"
+					aria-labelledby="git-dialog-title"
+					className="surface-dialog flex w-full max-w-md flex-col gap-3 p-4"
 				onClick={(e) => e.stopPropagation()}
 			>
 				<div className="flex items-center justify-between">
-					<h2 className="text-[13px] font-medium text-ink-100">{title}</h2>
+						<h2 id="git-dialog-title" className="text-[13px] font-medium text-ink-100">{title}</h2>
 					<button
 						onClick={onClose}
 						className="flex h-6 w-6 items-center justify-center rounded text-ink-500 hover:bg-ink-700 hover:text-ink-200"
 					>
-						<X size={14} />
+						<IconX size={14} />
 					</button>
 				</div>
 				{children}

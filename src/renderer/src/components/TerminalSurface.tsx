@@ -1,7 +1,52 @@
 import { useEffect, useRef } from "react";
-import { Terminal } from "@xterm/xterm";
+import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
+
+function rootColor(name: string): string {
+	return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function terminalTheme(): ITheme {
+	const ink950 = rootColor("--ink-950");
+	const ink900 = rootColor("--ink-900");
+	const ink800 = rootColor("--ink-800");
+	const ink700 = rootColor("--ink-700");
+	const ink500 = rootColor("--ink-500");
+	const ink300 = rootColor("--ink-300");
+	const ink200 = rootColor("--ink-200");
+	const ink100 = rootColor("--ink-100");
+	const accent300 = rootColor("--accent-300");
+	const accent400 = rootColor("--accent-400");
+	const err300 = rootColor("--err-300");
+	const err400 = rootColor("--err-400");
+	const warn400 = rootColor("--warn-400");
+	const info400 = rootColor("--info-400");
+
+	return {
+		background: ink950,
+		foreground: ink200,
+		cursor: accent400,
+		cursorAccent: ink950,
+		selectionBackground: ink800,
+		black: ink950,
+		red: err400,
+		green: accent400,
+		yellow: warn400,
+		blue: info400,
+		magenta: accent300,
+		cyan: info400,
+		white: ink300,
+		brightBlack: ink500,
+		brightRed: err300,
+		brightGreen: accent300,
+		brightYellow: warn400,
+		brightBlue: info400,
+		brightMagenta: accent300,
+		brightCyan: info400,
+		brightWhite: ink100,
+	};
+}
 
 /**
  * Interactive terminal surface. Backed by a shared node-pty session in main
@@ -9,7 +54,6 @@ import "@xterm/xterm/css/xterm.css";
  * ptyInput. xterm handles ANSI/color/cursor/scrollback so we don't hand-roll a
  * broken parser.
  */
-
 export function TerminalSurface(): React.JSX.Element {
 	const hostRef = useRef<HTMLDivElement>(null);
 	const termRef = useRef<Terminal | null>(null);
@@ -17,7 +61,6 @@ export function TerminalSurface(): React.JSX.Element {
 	useEffect(() => {
 		if (!hostRef.current || !window.pi) return;
 
-		// Follow the chosen mono family + code text-size (fonts.ts).
 		const rootStyle = getComputedStyle(document.documentElement);
 		const mono =
 			rootStyle.getPropertyValue("--font-mono").trim() ||
@@ -29,29 +72,7 @@ export function TerminalSurface(): React.JSX.Element {
 			fontFamily: mono,
 			fontSize: codeSize,
 			lineHeight: 1.3,
-			theme: {
-				background: "#08090b", // ink-950
-				foreground: "#d7d9de", // ink-200
-				cursor: "#34d399", // accent-400
-				cursorAccent: "#08090b",
-				selectionBackground: "#22323f",
-				black: "#08090b",
-				red: "#f87171",
-				green: "#34d399",
-				yellow: "#fbbf24",
-				blue: "#60a5fa",
-				magenta: "#c084fc",
-				cyan: "#22d3ee",
-				white: "#d7d9de",
-				brightBlack: "#52525b",
-				brightRed: "#fca5a5",
-				brightGreen: "#6ee7b7",
-				brightYellow: "#fde047",
-				brightBlue: "#93c5fd",
-				brightMagenta: "#d8b4fe",
-				brightCyan: "#67e8f9",
-				brightWhite: "#f4f4f5",
-			},
+			theme: terminalTheme(),
 			cursorBlink: true,
 			scrollback: 5000,
 		});
@@ -61,11 +82,7 @@ export function TerminalSurface(): React.JSX.Element {
 		termRef.current = term;
 
 		const onData = term.onData((d) => window.pi.ptyInput(d));
-
-		// Stream in from the shared PTY.
 		const offData = window.pi.ptyData((d) => term.write(d));
-
-		// Fit on mount + resize.
 		const fitNow = () => {
 			try {
 				fit.fit();
@@ -75,13 +92,21 @@ export function TerminalSurface(): React.JSX.Element {
 			}
 		};
 		fitNow();
-		const ro = new ResizeObserver(() => fitNow());
+		const ro = new ResizeObserver(fitNow);
 		ro.observe(hostRef.current);
+		const themeObserver = new MutationObserver(() => {
+			term.options.theme = terminalTheme();
+		});
+		themeObserver.observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: ["data-theme"],
+		});
 
 		return () => {
 			onData.dispose();
 			offData();
 			ro.disconnect();
+			themeObserver.disconnect();
 			term.dispose();
 			termRef.current = null;
 		};

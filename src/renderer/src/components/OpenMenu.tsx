@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, FolderOpen } from "lucide-react";
+import { IconChevronDown, IconFolderOpen } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { VSCodeIcon, CursorIcon } from "./brandIcons";
 
@@ -28,7 +28,7 @@ const TARGETS: ReadonlyArray<{
 		icon: <CursorIcon size={14} />,
 		probe: "cursor",
 	},
-	{ id: "explorer", label: "Explorer", icon: <FolderOpen size={14} /> },
+		{ id: "explorer", label: "Explorer", icon: <IconFolderOpen size={14} /> },
 ];
 
 const PREF_KEY = "pi-plus:preferred-open-target";
@@ -97,13 +97,12 @@ export function OpenMenu({ cwd }: Props): React.JSX.Element {
 			<button
 				onClick={() => void openTarget(primary.id)}
 				disabled={primaryDisabled}
-				className="flex h-7 items-center gap-1.5 rounded-l-md border border-ink-700/60 bg-ink-850 px-2.5 text-[12px] text-ink-300 transition-colors hover:bg-ink-700 hover:text-ink-100 disabled:cursor-not-allowed disabled:opacity-40"
+				className="flex h-7 w-7 items-center justify-center rounded-l-md border border-ink-700/60 bg-ink-850 text-[12px] text-ink-300 transition-colors hover:bg-ink-700 hover:text-ink-100 disabled:cursor-not-allowed disabled:opacity-40"
 				title={`Open ${cwd} in ${primary.label}`}
 			>
 				<span className={primary.probe ? "text-ink-400" : "text-ink-500"}>
 					{primary.icon}
 				</span>
-				<span className="hidden sm:inline">Open</span>
 			</button>
 
 			{/* Chevron button: choose a target */}
@@ -112,7 +111,7 @@ export function OpenMenu({ cwd }: Props): React.JSX.Element {
 				className="flex h-7 w-7 items-center justify-center rounded-r-md border border-l-0 border-ink-700/60 bg-ink-850 text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200"
 				title="Open in…"
 			>
-				<ChevronDown
+				<IconChevronDown
 					size={12}
 					className={`transition-transform ${open ? "rotate-180" : ""}`}
 				/>
@@ -130,7 +129,7 @@ export function OpenMenu({ cwd }: Props): React.JSX.Element {
 								: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
 						}
 						style={{ transformOrigin: "0 0" }}
-						className="absolute top-full left-0 z-50 mt-1 w-48 overflow-hidden rounded-lg border border-ink-700 bg-ink-850 py-1 shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
+							className="surface-popover absolute top-full left-0 z-50 mt-1 w-48 overflow-hidden py-1"
 					>
 						<p className="truncate px-3 py-1.5 font-mono text-[10px] text-ink-600">
 							{cwd}

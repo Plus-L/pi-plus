@@ -91,10 +91,11 @@ const PICK_SCRIPT = String.raw`(() => {
     }
     return "/" + parts.join("/");
   };
+  const palette = __PI_PICK_PALETTE__;
   const ov = document.createElement("div");
-  ov.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;border:1.5px solid #34d399;box-shadow:0 0 0 9999px rgba(5,10,8,0.18);border-radius:2px;display:none";
+  ov.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;border:1.5px solid " + palette.accent + ";box-shadow:0 0 0 9999px color-mix(in srgb, " + palette.backdrop + " 18%, transparent);border-radius:2px;display:none";
   const tip = document.createElement("div");
-  tip.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;background:#0b0e11;color:#d7d9de;font:11px/1.5 ui-monospace,monospace;padding:3px 8px;border:1px solid #3f4650;border-radius:6px;max-width:480px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none";
+  tip.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;background:" + palette.surface + ";color:" + palette.text + ";font:11px/1.5 ui-monospace,monospace;padding:3px 8px;border:1px solid " + palette.border + ";border-radius:6px;max-width:480px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none";
   document.documentElement.appendChild(ov);
   document.documentElement.appendChild(tip);
   let cur = null;
@@ -143,6 +144,18 @@ const PICK_SCRIPT = String.raw`(() => {
   document.addEventListener("keydown", onKey, true);
   return new Promise((res) => { window.__piPickResolve = res; });
 })()`;
+
+function pickerScript(): string {
+	const style = getComputedStyle(document.documentElement);
+	const palette = {
+		accent: style.getPropertyValue("--accent-400").trim(),
+		backdrop: style.getPropertyValue("--ink-950").trim(),
+		surface: style.getPropertyValue("--ink-900").trim(),
+		text: style.getPropertyValue("--ink-200").trim(),
+		border: style.getPropertyValue("--ink-700").trim(),
+	};
+	return PICK_SCRIPT.replace("__PI_PICK_PALETTE__", JSON.stringify(palette));
+}
 
 /** Cancel snippet: trips the cancel flag and synthesizes Escape → cleanup(null). */
 const PICK_CANCEL = String.raw`window.__piPickCancel = true; document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); true`;
@@ -208,7 +221,7 @@ export function BrowserSurface(): React.JSX.Element {
 		setPicking(true);
 		try {
 			const result = (await wv.executeJavaScript(
-				PICK_SCRIPT,
+				pickerScript(),
 			)) as PickedElement | null;
 			if (token !== pickToken.current) return; // superseded / navigated away
 			if (result) setPicked(result);
@@ -360,7 +373,7 @@ export function BrowserSurface(): React.JSX.Element {
 
 				{/* Picked-element result card */}
 				{picked && !picking && (
-					<div className="absolute right-2 bottom-2 left-2 z-40 rounded-lg border border-ink-700 bg-ink-900/95 p-2.5 shadow-[0_8px_32px_rgba(0,0,0,0.35)]">
+						<div className="surface-popover absolute right-2 bottom-2 left-2 z-40 p-2.5">
 						<div className="mb-1.5 flex items-center gap-2">
 							<span className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-[10px] text-accent-300">
 								{picked.tag}
@@ -420,15 +433,18 @@ export function BrowserSurface(): React.JSX.Element {
 			{/* Screenshot overlay */}
 			{shot && (
 				<div
-					className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/80 p-6"
+					className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
 					onClick={() => setShot(null)}
 				>
-					<div
-						className="flex max-h-full max-w-full flex-col overflow-hidden rounded-xl border border-ink-700 bg-ink-900"
+						<div
+							role="dialog"
+							aria-modal="true"
+							aria-labelledby="browser-screenshot-title"
+							className="surface-dialog flex max-h-full max-w-full flex-col overflow-hidden"
 						onClick={(e) => e.stopPropagation()}
 					>
 						<div className="flex items-center gap-2 border-b border-ink-700/50 px-3 py-1.5">
-							<span className="flex-1 text-[11px] text-ink-400">
+								<span id="browser-screenshot-title" className="flex-1 text-[11px] text-ink-400">
 								Screenshot
 							</span>
 							<a

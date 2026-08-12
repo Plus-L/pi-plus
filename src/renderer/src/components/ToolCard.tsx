@@ -9,7 +9,7 @@ import {
 	IconX,
 	IconLoader2,
 } from "@tabler/icons-react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import type { UiBlock } from "../transcript";
 
 type ToolBlock = Extract<UiBlock, { kind: "tool" }>;
@@ -83,6 +83,7 @@ interface Props {
  */
 export function ToolCard({ tool, onOpenDiff }: Props): React.JSX.Element {
 	const [open, setOpen] = useState(false);
+	const reduce = useReducedMotion();
 	const icon = TOOL_ICON[tool.toolName] ?? FALLBACK_ICON;
 	const summary =
 		tool.args !== undefined ? argsSummary(tool.args) : { text: "" };
@@ -124,8 +125,9 @@ export function ToolCard({ tool, onOpenDiff }: Props): React.JSX.Element {
 				<span className="ml-auto flex shrink-0 items-center gap-1.5">
 					<StatusGlyph status={tool.status} />
 					<motion.span
-						animate={{ rotate: open ? 90 : 0 }}
-						transition={{ duration: 0.15 }}
+							animate={reduce ? undefined : { rotate: open ? 90 : 0 }}
+							style={reduce && open ? { transform: "rotate(90deg)" } : undefined}
+							transition={{ duration: reduce ? 0 : 0.15 }}
 						className="text-ink-600 transition-colors group-hover:text-ink-400"
 					>
 						<IconChevronRight size={12} />
@@ -135,10 +137,10 @@ export function ToolCard({ tool, onOpenDiff }: Props): React.JSX.Element {
 			<AnimatePresence initial={false}>
 				{open && showOutput && (
 					<motion.pre
-						initial={{ height: 0, opacity: 0 }}
-						animate={{ height: "auto", opacity: 1 }}
-						exit={{ height: 0, opacity: 0 }}
-						transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+							initial={reduce ? false : { height: 0, opacity: 0 }}
+							animate={{ height: "auto", opacity: 1 }}
+							exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+							transition={{ duration: reduce ? 0 : 0.15, ease: [0.16, 1, 0.3, 1] }}
 						className="max-h-72 overflow-auto border-t border-ink-700/60 bg-ink-950/60 px-3 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-ink-400"
 					>
 						{output}

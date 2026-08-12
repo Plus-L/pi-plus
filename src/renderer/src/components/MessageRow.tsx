@@ -51,7 +51,7 @@ export function MessageRow({ group, onOpenDiff }: Props): React.JSX.Element {
 	if (message.role === "user") {
 		return (
 				<motion.div className="mb-6 flex justify-end" {...enter}>
-					<div className="max-w-[85%] rounded-xl border border-ink-700/50 bg-ink-800/70 px-4 py-2.5">
+					<div className="max-w-[85%] rounded-lg border border-ink-700/50 bg-ink-800/70 px-4 py-2.5">
 						<p className="text-[13px] leading-relaxed text-ink-100">
 							{message.text}
 						</p>

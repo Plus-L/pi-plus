@@ -43,13 +43,11 @@ const TAB_ICON: Record<SurfaceKind, React.JSX.Element> = {
 	agents: <IconRobot size={13} />,
 };
 
-/** Tab label; diff tabs show the basename, truncated to 10 chars + ellipsis. */
+/** Tab label; CSS owns visual truncation while title retains the full path. */
 function tabTitle(tab: RightTab): string {
-	const raw =
-		tab.kind === "diff"
-			? ((tab.path ?? "diff").split(/[\\/]/).pop() ?? "diff")
-			: t(tab.kind);
-	return raw.length > 10 ? `${raw.slice(0, 10)}…` : raw;
+	return tab.kind === "diff"
+		? ((tab.path ?? "diff").split(/[\\/]/).pop() ?? "diff")
+		: t(tab.kind);
 }
 
 const PLACEHOLDER_BARS: {
@@ -187,7 +185,7 @@ export const RightPanel = memo(function RightPanel({
 										: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
 								}
 								style={{ transformOrigin: "100% 0" }}
-								className="absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-lg border border-ink-700 bg-ink-850 py-1 shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
+									className="surface-popover absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden py-1"
 							>
 								<div className="px-3 pt-1 pb-1 text-[10px] font-medium tracking-widest text-ink-600 uppercase">
 									{t("surfaces")}

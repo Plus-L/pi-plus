@@ -55,7 +55,8 @@
 	--color-ink-200: var(--ink-200);
 	--color-ink-100: var(--ink-100);
 
-	--color-accent-300: var(--accent-300);
+		--color-accent-200: var(--accent-200);
+		--color-accent-300: var(--accent-300);
 	--color-accent-400: var(--accent-400);
 	--color-accent-500: var(--accent-500);
 	--color-accent-600: var(--accent-600);
@@ -115,8 +116,9 @@
 	--ink-200: #dfe4ea; /* strong text */
 	--ink-100: #f2f4f7; /* headings */
 
-	/* Single accent (emerald) */
-	--accent-300: #6ee7b7;
+		/* Single accent (emerald) */
+		--accent-200: #a7f3d0;
+		--accent-300: #6ee7b7;
 	--accent-400: #34d399;
 	--accent-500: #10b981;
 	--accent-600: #059669;
@@ -146,7 +148,8 @@
 	--ink-200: #2b3038; /* strong text */
 	--ink-100: #181b20; /* headings */
 
-	--accent-300: #34d399;
+		--accent-200: #6ee7b7;
+		--accent-300: #34d399;
 	--accent-400: #10b981;
 	--accent-500: #059669;
 	--accent-600: #047857;
@@ -175,7 +178,8 @@
 	--ink-200: #e2ddd2; /* strong text */
 	--ink-100: #f5f2ec; /* headings */
 
-	--accent-300: #f5c2a3;
+		--accent-200: #f8d4bc;
+		--accent-300: #f5c2a3;
 	--accent-400: #eea176;
 	--accent-500: #d97757; /* terracotta */
 	--accent-600: #c15f3c;
@@ -204,8 +208,9 @@
 	--ink-200: #e7e7e7; /* strong text */
 	--ink-100: #ffffff; /* headings */
 
-	/* Single accent (VS Code blue) */
-	--accent-300: #7fd1ff;
+		/* Single accent (VS Code blue) */
+		--accent-200: #b5e4ff;
+		--accent-300: #7fd1ff;
 	--accent-400: #4fc1ff;
 	--accent-500: #1f9cf0;
 	--accent-600: #0e8cd0;
@@ -234,7 +239,8 @@
 	--ink-200: #332e26; /* strong text */
 	--ink-100: #1f1c17; /* headings */
 
-	--accent-300: #eea176;
+		--accent-200: #f8d4bc;
+		--accent-300: #eea176;
 	--accent-400: #d97757;
 	--accent-500: #c15f3c;
 	--accent-600: #a54e2f;
@@ -278,6 +284,45 @@ body {
 	outline: 1.5px solid color-mix(in srgb, var(--accent-400) 55%, transparent);
 	outline-offset: 2px;
 	border-radius: 4px;
+}
+
+/* Shared surface hierarchy: controls stay compact; menus and dialogs use the
+   same opaque elevated surface to remain legible above live transcript work. */
+.surface-popover {
+	border: 1px solid var(--ink-700);
+	border-radius: 12px;
+	background: var(--ink-850);
+	box-shadow: 0 14px 36px rgb(0 0 0 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.025);
+}
+
+.surface-dialog {
+	border: 1px solid var(--ink-700);
+	border-radius: 12px;
+	background: var(--ink-900);
+	box-shadow: 0 18px 44px rgb(0 0 0 / 0.24), inset 0 1px 0 rgb(255 255 255 / 0.025);
+}
+
+.control-icon {
+	display: flex;
+	height: 28px;
+	width: 28px;
+	align-items: center;
+	justify-content: center;
+	border-radius: 6px;
+	color: var(--ink-500);
+	transition: color 150ms, background-color 150ms, transform 150ms;
+}
+.control-icon:hover {
+	background: var(--ink-700);
+	color: var(--ink-200);
+}
+.control-icon:active {
+	transform: scale(0.95);
+}
+
+/* Text fields keep a quiet but reliable keyboard focus boundary. */
+.field-surface:focus-within {
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-400) 58%, transparent);
 }
 
 /* Motion safety: respect reduced-motion */
