@@ -11,6 +11,7 @@ import {
 } from "./sessionStore";
 import { computeUsageStats, type UsageRange } from "./usageStats";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import {
 	registerPtyIpc,
 	setPtyWindow,
@@ -323,7 +324,9 @@ app.whenReady().then(() => {
 		"pi:getHomeDir",
 		() => process.env.HOME ?? process.env.USERPROFILE ?? process.cwd(),
 	);
-	ipcMain.handle("pi:prompt", (_e, message: string) => client?.prompt(message));
+	ipcMain.handle("pi:prompt", (_e, message: string, images?: ImageContent[]) =>
+		client?.prompt(message, images),
+	);
 	ipcMain.handle("pi:steer", (_e, message: string) => client?.steer(message));
 	ipcMain.handle("pi:followUp", (_e, message: string) =>
 		client?.followUp(message),

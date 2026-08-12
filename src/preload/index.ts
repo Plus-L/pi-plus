@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import type { ImageContent } from "@earendil-works/pi-ai";
 
 /**
  * Renderer-facing API. KEEP THIS THE SINGLE IPC GROUND TRUTH.
@@ -14,7 +15,8 @@ const api = {
 	stopEngine: (tabId: string) => ipcRenderer.invoke("pi:stopEngine", tabId),
 	pathExists: (p: string) => ipcRenderer.invoke("pi:pathExists", p),
 	getHomeDir: () => ipcRenderer.invoke("pi:getHomeDir"),
-	prompt: (message: string) => ipcRenderer.invoke("pi:prompt", message),
+	prompt: (message: string, images?: ImageContent[]) =>
+		ipcRenderer.invoke("pi:prompt", message, images),
 	steer: (message: string) => ipcRenderer.invoke("pi:steer", message),
 	followUp: (message: string) => ipcRenderer.invoke("pi:followUp", message),
 	abort: () => ipcRenderer.invoke("pi:abort"),

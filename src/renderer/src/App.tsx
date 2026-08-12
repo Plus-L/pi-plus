@@ -31,7 +31,7 @@ import {
 	groupBlocks,
 	type TranscriptState,
 } from "./transcript";
-import type { SessionStats, RpcCommandInfo } from "./env";
+import type { SessionStats, RpcCommandInfo, ImageContent } from "./env";
 import { applyTheme, loadTheme, type ThemeId } from "./themes";
 import {
 	applyTypography,
@@ -732,7 +732,7 @@ export default function App(): React.JSX.Element {
 		await refreshSessions();
 	}
 
-	async function handleSend(text: string): Promise<void> {
+	async function handleSend(text: string, images?: ImageContent[]): Promise<void> {
 		if (!text || engineStatus !== "connected" || running) return;
 		let id: string | null = activeTab?.id ?? null;
 		let transcript = activeTab?.transcript ?? null;
@@ -786,7 +786,7 @@ export default function App(): React.JSX.Element {
 		// Show the working indicator immediately (agent_start arrives later).
 		// Running is per-tab: mark THIS tab busy (the active one).
 		patchTab(id, { running: true });
-		void window.pi.prompt(text).catch((e: unknown) => {
+		void window.pi.prompt(text, images).catch((e: unknown) => {
 			patchTab(id, { running: false });
 			setEngineError(e instanceof Error ? e.message : String(e));
 		});

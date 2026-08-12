@@ -7,6 +7,7 @@ import {
 	IconChevronDown,
 	IconFolder,
 	IconFolderOpen,
+	IconX,
 } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -15,8 +16,13 @@ import {
 	type SlashCommand,
 } from "./SlashCommandMenu";
 import { useEscapeClose } from "./useEscapeClose";
-import type { RpcCommandInfo } from "../env";
+import type { RpcCommandInfo, ImageContent } from "../env";
 import { t } from "../i18n";
+import {
+	fileToAttachment,
+	toImageContent,
+	type ImageAttachment,
+} from "../imageAttachment";
 
 interface Props {
 	value: string;
@@ -41,8 +47,9 @@ interface Props {
 	onQuit: () => void;
 	/** Re-spawns the pi engine (slash /reload). */
 	onReload: () => void;
-	/** Sends the prompt (Cmd/Ctrl+Enter or Send button). */
-	onSend: (text: string) => void;
+	/** Sends the prompt (Cmd/Ctrl+Enter or Send button). Images are optional
+	 *  accompaniments read from attachments; a non-empty text is still required. */
+	onSend: (text: string, images?: ImageContent[]) => void;
 	/** While true, the composer shows a stop button instead of send. */
 	running?: boolean;
 	onStop?: () => void;
@@ -80,6 +87,23 @@ export function Composer({
 	// once on blur so unsent text survives a tab switch.
 	const [draft, setDraft] = useState(value);
 	const canSend = draft.trim().length > 0 && !disabled;
+
+	// Image attachments live here (local) so attaching re-renders only this
+	// Composer — never the app shell. Cleared on send alongside the draft.
+	const [attachments, setAttachments] = useState<ImageAttachment[]>([]);
+	const fileInputRef = useRef<HTMLInputElement>(null);
+
+	/** Read FileList/File[] into attachments, skipping non-images and oversize. */
+	async function addFiles(files: ArrayLike<File>): Promise<void> {
+		const arr = Array.from(files);
+		const results = await Promise.all(arr.map(fileToAttachment));
+		const valid = results.filter((r): r is ImageAttachment => r !== null);
+		if (valid.length > 0) setAttachments((prev) => [...prev, ...valid]);
+	}
+
+	function removeAttachment(id: string): void {
+		setAttachments((prev) => prev.filter((a) => a.id !== id));
+	}
 
 	// Project selector popup (t3code ComposerSelectControl pattern). Fixed
 	// positioning keeps it out of the toolbar's overflow-x-auto clip.
@@ -198,14 +222,36 @@ export function Composer({
 
 	function handleSend(): void {
 		if (!canSend) return;
-		onSend(draft.trim());
+		const images: ImageContent[] | undefined =
+			attachments.length > 0
+				? attachments.map(toImageContent)
+				: undefined;
+		onSend(draft.trim(), images);
 		setDraft("");
 		onChange("");
+		setAttachments([]);
 	}
 
 	/** Persist the draft back to App once when the editor loses focus. */
 	function handleBlur(): void {
 		if (draft !== value) onChange(draft);
+	}
+
+	/** Intercept pasted images (screenshots, copied image selections) and queue
+	 *  them as attachments; plain-text paste falls through to the textarea. */
+	function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>): void {
+		const items = e.clipboardData?.items;
+		if (!items) return;
+		const files: File[] = [];
+		for (const it of Array.from(items)) {
+			if (it.kind === "file" && it.type.startsWith("image/")) {
+				const f = it.getAsFile();
+				if (f) files.push(f);
+			}
+		}
+		if (files.length === 0) return; // text paste — default behaviour
+		e.preventDefault();
+		void addFiles(files);
 	}
 
 	function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>): void {
@@ -239,6 +285,19 @@ export function Composer({
 	return (
 		<div className="pointer-events-auto bg-gradient-to-t from-ink-950 via-ink-950/95 to-transparent px-4 pt-8 pb-4">
 			<div className="relative mx-auto max-w-[760px]">
+				{/* Hidden image picker — standard <input type=file> so this works
+				    in Electron AND the bare-browser preview (no IPC needed). */}
+				<input
+					ref={fileInputRef}
+					type="file"
+					accept="image/*"
+					multiple
+					className="hidden"
+					onChange={(e) => {
+						if (e.target.files) void addFiles(e.target.files);
+						e.target.value = "";
+					}}
+				/>
 				{/* "/" command palette — floats above the surface (rounded-12 overlay) */}
 				<SlashCommandMenu
 					open={menuOpen}
@@ -258,11 +317,54 @@ export function Composer({
 						canSend ? "border-accent-500/30" : "border-ink-700"
 					}`}
 				>
+					{/* Attachments preview — image thumbnails queued for the next
+					    send. Chips animate only transform/opacity; clearing on send
+					    is an instant reset (no exit choreography needed there). */}
+					{attachments.length > 0 && (
+						<div className="flex flex-wrap gap-1.5 px-2.5 pt-1.5">
+							<AnimatePresence initial={false}>
+								{attachments.map((a) => (
+									<motion.span
+										key={a.id}
+										initial={reduce ? false : { opacity: 0, scale: 0.8 }}
+										animate={{ opacity: 1, scale: 1 }}
+										exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
+										transition={
+											reduce
+												? { duration: 0 }
+												: { type: "spring", stiffness: 480, damping: 32 }
+										}
+										className="inline-flex h-9 items-center gap-1.5 overflow-hidden rounded-[8px] border border-ink-700 bg-ink-800/80 py-1 pl-1 pr-1.5"
+										title={a.name}
+									>
+										<img
+											src={a.dataUrl}
+											alt=""
+											className="h-7 w-7 shrink-0 rounded-[6px] object-cover"
+										/>
+										<span className="max-w-[110px] truncate text-[11px] text-ink-300">
+											{a.name}
+										</span>
+										<button
+											type="button"
+											onClick={() => removeAttachment(a.id)}
+											className="shrink-0 rounded p-0.5 text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-100"
+											aria-label={`Remove ${a.name}`}
+										>
+											<IconX size={12} />
+										</button>
+									</motion.span>
+								))}
+							</AnimatePresence>
+						</div>
+					)}
+
 					{/* Prompt editor */}
 					<textarea
 						value={draft}
 						onChange={(e) => setDraft(e.target.value)}
 						onBlur={handleBlur}
+						onPaste={handlePaste}
 						placeholder={t("composer_placeholder")}
 						rows={Math.min(8, Math.max(1, draft.split("\n").length))}
 						className="max-h-56 w-full resize-none bg-transparent px-2.5 pt-1.5 pb-2 text-[14px] leading-relaxed text-ink-200 caret-accent-400 outline-none placeholder:text-ink-600"
@@ -274,8 +376,10 @@ export function Composer({
 						{/* Left: attach + project selector (ghost controls like t3code ComposerControl) */}
 						<div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
 							<button
+								type="button"
+								onClick={() => fileInputRef.current?.click()}
 								className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-ink-500 transition-all duration-150 hover:bg-ink-700 hover:text-ink-200 active:scale-95"
-								title="Attach files"
+								title="Attach images (or paste into the editor)"
 							>
 								<IconPaperclip size={14} />
 							</button>

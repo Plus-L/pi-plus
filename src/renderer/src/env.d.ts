@@ -1,4 +1,7 @@
 import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import type { ImageContent } from "@earendil-works/pi-ai";
+
+export type { ImageContent };
 
 /** Minimal local shapes — isolate renderer from pi package types. */
 export interface SessionInfo {
@@ -97,7 +100,7 @@ export interface PiDockApi {
 	stopEngine: (tabId: string) => Promise<unknown>;
 	pathExists: (p: string) => Promise<boolean>;
 	getHomeDir: () => Promise<string>;
-	prompt: (message: string) => Promise<unknown>;
+	prompt: (message: string, images?: ImageContent[]) => Promise<unknown>;
 	steer: (message: string) => Promise<unknown>;
 	followUp: (message: string) => Promise<unknown>;
 	abort: () => Promise<unknown>;
