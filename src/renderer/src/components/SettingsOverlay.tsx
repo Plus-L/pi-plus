@@ -599,7 +599,7 @@ export function SettingsOverlay({
 					</div>
 					{/* Search (t3code settingsSearch) */}
 						<div className="px-3 pb-2">
-							<div className="flex items-center gap-1.5 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 focus-within:border-ink-600">
+							<div className="flex items-center gap-1.5 rounded-md border border-ink-700 bg-ink-900 px-2 py-1">
 							<IconSearch size={12} className="shrink-0 text-ink-600" />
 							<input
 								value={query}

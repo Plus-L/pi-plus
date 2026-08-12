@@ -290,7 +290,7 @@ export function GitActionsControl(): React.JSX.Element {
 									}
 								}}
 								placeholder="Commit message (Ctrl+Enter to commit)"
-								className="h-20 resize-none rounded-md border border-ink-700 bg-ink-950 px-3 py-2 font-mono text-[12px] text-ink-200 outline-none placeholder:text-ink-600 focus:border-accent-500"
+								className="h-20 resize-none rounded-md border border-ink-700 bg-ink-950 px-3 py-2 font-mono text-[12px] text-ink-200 outline-none placeholder:text-ink-600"
 							/>
 							{error && <p className="text-[11px] text-err-400">{error}</p>}
 						</div>
@@ -434,7 +434,7 @@ function BranchDialog({
 					if (e.key === "Enter") onSubmit(name);
 				}}
 				placeholder="feature/my-thing"
-				className="h-8 rounded-md border border-ink-700 bg-ink-950 px-3 font-mono text-[12px] text-ink-200 outline-none placeholder:text-ink-600 focus:border-accent-500"
+				className="h-8 rounded-md border border-ink-700 bg-ink-950 px-3 font-mono text-[12px] text-ink-200 outline-none placeholder:text-ink-600"
 			/>
 			{error && <p className="text-[11px] text-err-400">{error}</p>}
 		</Dialog>

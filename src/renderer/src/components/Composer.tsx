@@ -249,9 +249,9 @@ export function Composer({
 					onSelect={selectCommand}
 				/>
 
-				{/* Surface: rounded-20px like t3code. Focus gets the single accent
-				    moment of the composer: a soft accent-tinted border. */}
-				<div className="rounded-[20px] border border-ink-700 bg-ink-850 p-3 transition-colors shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_8px_24px_rgba(0,0,0,0.18)] focus-within:border-accent-500/45">
+				{/* Surface: rounded-20px like t3code. Static border; the blinking
+				    caret is the focus affordance. */}
+				<div className="rounded-[20px] border border-ink-700 bg-ink-850 p-3 shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_8px_24px_rgba(0,0,0,0.18)]">
 					{/* Prompt editor */}
 					<textarea
 						value={draft}

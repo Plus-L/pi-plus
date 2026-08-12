@@ -240,8 +240,12 @@ body {
 	color: var(--ink-100);
 }
 
-/* Keyboard focus: quiet accent ring, never the browser default */
-:focus-visible {
+/* Keyboard focus: quiet accent ring, never the browser default.
+   Editable fields (input/textarea/select/contenteditable) carry a
+   caret as their focus affordance, so they opt out — a ring there
+   is redundant highlight. This rule is unlayered, so it overrides
+   Tailwind's `outline-none` utility; the :not() keeps it off fields. */
+:focus-visible:not(input):not(textarea):not(select):not([contenteditable]) {
 	outline: 1.5px solid color-mix(in srgb, var(--accent-400) 55%, transparent);
 	outline-offset: 2px;
 	border-radius: 4px;
