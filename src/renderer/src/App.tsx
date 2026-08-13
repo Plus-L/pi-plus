@@ -208,6 +208,13 @@ export default function App(): React.JSX.Element {
 	const [extToasts, setExtToasts] = useState<
 		{ id: string; message: string; notifyType?: "info" | "warning" | "error" }[]
 	>([]);
+	// Extension status lines + widgets (setStatus/setWidget) — keyed maps so a
+	// repeated key overwrites and an undefined text/lines clears it. Rendered
+	// in the Agents surface. Cleared with the extension's session.
+	const [extStatus, setExtStatus] = useState<Record<string, string>>({});
+	const [extWidgets, setExtWidgets] = useState<
+		Record<string, { lines: string[]; placement?: "aboveEditor" | "belowEditor" }>
+	>({});
 	// Bumped to force the Branches surface to re-fetch its tree (after a
 	// fork/clone lands, or after a turn settles, so the tree stays live).
 	const [branchRefreshKey, setBranchRefreshKey] = useState(0);
@@ -593,9 +600,29 @@ export default function App(): React.JSX.Element {
 					req.method === "editor"
 				) {
 					setExtRequests((prev) => [...prev, req]);
+				} else if (req.method === "setStatus") {
+					// Keyed upsert; undefined text clears the line.
+					setExtStatus((prev) => {
+						const next = { ...prev };
+						if (req.statusText === undefined) delete next[req.statusKey];
+						else next[req.statusKey] = req.statusText;
+						return next;
+					});
+				} else if (req.method === "setWidget") {
+					// Keyed upsert; undefined lines clear the widget.
+					setExtWidgets((prev) => {
+						const next = { ...prev };
+						if (req.widgetLines === undefined) delete next[req.widgetKey];
+						else
+							next[req.widgetKey] = {
+								lines: req.widgetLines,
+								placement: req.widgetPlacement,
+							};
+						return next;
+					});
 				}
-				// setStatus/setWidget/setTitle/set_editor_text: fire-and-forget UI
-				// state changes with no natural surface yet — ignored for now.
+				// setTitle/set_editor_text: fire-and-forget UI state changes with
+				// no natural surface yet — ignored for now.
 				return;
 			}
 			setTabs((prev) =>
@@ -915,7 +942,8 @@ export default function App(): React.JSX.Element {
 
 	// Agent status for the Agents surface. Memoized so RightPanel (memoized)
 	// doesn't re-render on every transcript token during streaming - only when
-	// one of these discrete values actually changes.
+	// one of these discrete values actually changes. extStatus/extWidgets are
+	// discrete keyed maps that only change on setStatus/setWidget requests.
 	const agentStatus = useMemo(
 		() => ({
 			engineStatus,
@@ -923,8 +951,18 @@ export default function App(): React.JSX.Element {
 			model,
 			thinkingLevel,
 			contextPercent: contextUsage,
+			extStatus,
+			extWidgets,
 		}),
-		[engineStatus, running, model, thinkingLevel, contextUsage],
+		[
+			engineStatus,
+			running,
+			model,
+			thinkingLevel,
+			contextUsage,
+			extStatus,
+			extWidgets,
+		],
 	);
 
 	function handleSetModel(compositeId: string): void {
@@ -1238,6 +1276,7 @@ export default function App(): React.JSX.Element {
 												key={`m-${i}`}
 												group={g}
 												onOpenDiff={openDiff}
+												onFork={engineReady && !running ? openForkPicker : undefined}
 											/>
 										) : (
 											<ToolCardMemo

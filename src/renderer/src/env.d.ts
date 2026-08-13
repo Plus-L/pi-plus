@@ -40,8 +40,8 @@ export interface SessionTreeNode {
 }
 
 /** An extension_ui_request emitted by the engine (renderer-isolated subset of
- *  pi's RpcExtensionUIRequest — only the interactive + notify methods we
- *  surface; setStatus/setWidget/setTitle/set_editor_text are ignored). */
+ *  pi's RpcExtensionUIRequest — interactive + notify + status/widget methods
+ *  we surface; setTitle/set_editor_text are ignored). */
 export type ExtensionUIRequest =
 	| {
 			type: "extension_ui_request";
@@ -80,6 +80,23 @@ export type ExtensionUIRequest =
 			method: "notify";
 			message: string;
 			notifyType?: "info" | "warning" | "error";
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "setStatus";
+			/** Extension-chosen key; same key overwrites, undefined text clears. */
+			statusKey: string;
+			statusText: string | undefined;
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "setWidget";
+			/** Extension-chosen key; same key overwrites, undefined lines clear. */
+			widgetKey: string;
+			widgetLines: string[] | undefined;
+			widgetPlacement?: "aboveEditor" | "belowEditor";
 	  };
 
 /** The response we write back to the engine's stdin (mirrors pi's

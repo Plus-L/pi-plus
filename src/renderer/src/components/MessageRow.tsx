@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { IconGitFork } from "@tabler/icons-react";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { ToolCard } from "./ToolCard";
 import { ChangedFilesCard } from "./ChangedFilesCard";
@@ -9,6 +10,9 @@ import type { RenderGroup } from "../transcript";
 interface Props {
 	group: Extract<RenderGroup, { kind: "message" }>;
 	onOpenDiff: (path: string) => void;
+	/** Open the fork picker (branch from any past message). Shown as a
+	 *  hover action on settled assistant turns. Optional — omit to hide. */
+	onFork?: () => void;
 }
 
 /** Aggregate changed files from this group's edit/write tools. No add/del
@@ -37,7 +41,11 @@ function argsPath(args: unknown): string | null {
 	return typeof path === "string" ? path : null;
 }
 
-export function MessageRow({ group, onOpenDiff }: Props): React.JSX.Element {
+export function MessageRow({
+	group,
+	onOpenDiff,
+	onFork,
+}: Props): React.JSX.Element {
 	const { message, tools } = group;
 	const reduceMotion = useReducedMotion();
 	const enter = reduceMotion
@@ -74,7 +82,20 @@ export function MessageRow({ group, onOpenDiff }: Props): React.JSX.Element {
 
 			{/* assistant answer — quiet role marker + flowing reply */}
 			{message.text && (
-				<div className="mb-2 flex gap-3">
+				<div className="group/turn mb-2 flex gap-3">
+					{/* fork action — hover-revealed on the row, before the role
+					    marker. Hidden while the turn is still streaming (forking a
+					    partial turn is confusing) and when onFork isn't wired. */}
+					{onFork && !message.streaming && (
+						<button
+							onClick={onFork}
+							className="mt-0.5 h-5 w-5 shrink-0 rounded-md border border-ink-700/60 bg-ink-800/60 text-ink-500 opacity-0 transition-all duration-150 hover:border-accent-500/50 hover:text-accent-300 focus-visible:opacity-100 group-hover/turn:opacity-100"
+							title="Fork from a previous message"
+							aria-label="Fork from a previous message"
+						>
+							<IconGitFork size={12} className="mx-auto" />
+						</button>
+					)}
 					{/* role marker: the pixel π+ mark (mark.svg) on a dark chip, anchors each turn.
 					    Border picks up the accent while the turn streams so the live turn reads. */}
 					<div
@@ -125,6 +146,7 @@ export function MessageRow({ group, onOpenDiff }: Props): React.JSX.Element {
 function messageRowEqual(prev: Props, next: Props): boolean {
 	if (prev.onOpenDiff !== next.onOpenDiff) return false;
 	if (prev.group.message !== next.group.message) return false;
+	if (prev.onFork !== next.onFork) return false;
 	const a = prev.group.tools;
 	const b = next.group.tools;
 	if (a.length !== b.length) return false;
