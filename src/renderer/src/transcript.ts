@@ -11,6 +11,9 @@ export type UiBlock =
 			streaming: boolean;
 			/** Optimistic user message rendered before the engine echoes it back. */
 			pending?: boolean;
+			/** Persisted session entry id (stamped via entry_appended / entry
+			 *  rebuilds). Anchors prefix-preserving incremental rebuilds. */
+			entryId?: string;
 	  }
 	| {
 			kind: "tool";
@@ -501,9 +504,29 @@ export function applyTranscriptEvent(
 			if (state.activity.retry === null) return state;
 			return { ...state, activity: { ...state.activity, retry: null } };
 		}
+		case "entry_appended": {
+			// Stamp the persisted entry id onto the most recent un-stamped
+			// message block. Live-built transcripts then carry entryIds, so a
+			// later prefix-preserving rebuild (fork) can reuse those blocks.
+			// Scan stops at the first already-stamped block — stamping follows
+			// append order, so everything older is stamped too.
+			const entry = (event as { entry?: { id?: string; type?: string } })
+				.entry;
+			if (entry?.type !== "message" || typeof entry.id !== "string")
+				return state;
+			for (let i = state.blocks.length - 1; i >= 0; i--) {
+				const b = state.blocks[i];
+				if (b.kind !== "message") continue;
+				if (b.entryId !== undefined) return state;
+				return {
+					...state,
+					blocks: replaceBlock(state.blocks, i, { ...b, entryId: entry.id }),
+				};
+			}
+			return state;
+		}
 		case "turn_start":
 		case "turn_end":
-		case "entry_appended":
 		case "session_info_changed":
 		case "thinking_level_changed":
 			// Known but not rendered in the transcript stream.
@@ -581,26 +604,38 @@ export function groupBlocks(blocks: UiBlock[]): RenderGroup[] {
 }
 
 // ---------------------------------------------------------------------------
-// Historical transcript rebuild (switchSession): messages -> UiBlocks
+// Historical transcript rebuild: context-path session entries -> UiBlocks
 // ---------------------------------------------------------------------------
 
-/** Rebuild a transcript from getMessages() output (no streaming). */
-export function buildTranscriptFromMessages(
-	messages: unknown[],
+/** Loose shape of a message entry's AgentMessage (renderer-isolated). */
+interface EntryMessage {
+	role?: string;
+	content?: unknown;
+	toolCallId?: string;
+	toolName?: string;
+	isError?: boolean;
+}
+
+/** Build blocks from a context path of session entries (see
+ *  sessionEntries.contextPath). Message entries become message blocks
+ *  (stamped with their entryId); toolResult entries become tool blocks
+ *  grouped under the assistant that declared the call. Non-message entries
+ *  (compaction, model changes…) are not rendered, same as before. */
+export function buildTranscriptFromEntries(
+	pathEntries: ReadonlyArray<{
+		type: string;
+		id: string;
+		message?: EntryMessage;
+	}>,
+	prev?: TranscriptState,
 ): TranscriptState {
 	const state = createTranscriptState();
 	// toolCallId -> assistant block index, for toolResult grouping.
 	const toolParentByCall = new Map<string, number>();
 
-	messages.forEach((raw) => {
-		const m = raw as {
-			role?: string;
-			name?: string;
-			content?: unknown;
-			toolCallId?: string;
-			toolName?: string;
-			isError?: boolean;
-		};
+	for (const entry of pathEntries) {
+		if (entry.type !== "message" || !entry.message) continue;
+		const m = entry.message;
 		if (m.role === "user") {
 			state.blocks.push({
 				kind: "message",
@@ -608,8 +643,9 @@ export function buildTranscriptFromMessages(
 				text: textOfContent(m.content),
 				thinking: "",
 				streaming: false,
+				entryId: entry.id,
 			});
-			return;
+			continue;
 		}
 		if (m.role === "assistant") {
 			const idx =
@@ -619,6 +655,7 @@ export function buildTranscriptFromMessages(
 					text: textOfContent(m.content),
 					thinking: thinkingOfContent(m.content),
 					streaming: false,
+					entryId: entry.id,
 				}) - 1;
 			state.lastAssistantMessageIndex = idx;
 			// Record toolCall ids declared inside this assistant message.
@@ -630,7 +667,7 @@ export function buildTranscriptFromMessages(
 					}
 				}
 			}
-			return;
+			continue;
 		}
 		if (m.role === "toolResult") {
 			const parentIndex = m.toolCallId
@@ -646,6 +683,41 @@ export function buildTranscriptFromMessages(
 				parentIndex,
 			});
 		}
-	});
+	}
+
+	// Incremental rebuild: keep the leading run of identical blocks from the
+	// previous state (matched by message entryId / tool identity). Reused
+	// blocks keep their object reference, so memoized rows skip re-render —
+	// this is the large-session win (fork re-renders only the diverged tail).
+	if (prev) {
+		const n = commonPrefixLen(prev.blocks, state.blocks);
+		if (n > 0) state.blocks = [...prev.blocks.slice(0, n), ...state.blocks.slice(n)];
+	}
 	return state;
+}
+
+/** Length of the identical leading run between two block arrays. Message
+ *  blocks match by entryId (both stamped); tool blocks match when their
+ *  identity and resolved state are unchanged. Stops at the first divergence. */
+function commonPrefixLen(prev: UiBlock[], next: UiBlock[]): number {
+	let i = 0;
+	while (i < prev.length && i < next.length) {
+		const a = prev[i];
+		const b = next[i];
+		if (a.kind === "message" && b.kind === "message") {
+			// Unstamped blocks (shouldn't happen post-rebuild) can't be matched.
+			if (!a.entryId || a.entryId !== b.entryId) break;
+		} else if (a.kind === "tool" && b.kind === "tool") {
+			if (
+				a.toolCallId !== b.toolCallId ||
+				a.status !== b.status ||
+				a.output !== b.output
+			)
+				break;
+		} else {
+			break;
+		}
+		i++;
+	}
+	return i;
 }

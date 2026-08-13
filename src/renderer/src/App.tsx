@@ -26,18 +26,20 @@ import { ResizablePanel } from "./components/ResizablePanel";
 import {
 	applyTranscriptEvent,
 	appendUserMessage,
-	buildTranscriptFromMessages,
+	buildTranscriptFromEntries,
 	confirmPendingUser,
 	createTranscriptState,
 	groupBlocks,
 	type TranscriptState,
 } from "./transcript";
+import { contextPath } from "./sessionEntries";
 import type {
 	SessionStats,
 	RpcCommandInfo,
 	ImageContent,
 	ExtensionUIRequest,
 	ExtensionUIResponse,
+	SessionEntry,
 } from "./env";
 import { applyTheme, loadTheme, type ThemeId } from "./themes";
 import {
@@ -775,11 +777,17 @@ export default function App(): React.JSX.Element {
 		try {
 			await spawnEngineForTab(id, dir);
 			await window.pi.switchSession(sessionPath);
-			// Rebuild historical transcript from stored messages.
+			// Rebuild historical transcript from the session's context path
+			// (leaf→root walk + compaction rule), blocks stamped with entryIds.
 			let built: TranscriptState;
 			try {
-				const msgs = (await window.pi.getMessages()) as unknown[];
-				built = buildTranscriptFromMessages(msgs);
+				const r = (await window.pi.getEntries()) as {
+					entries: SessionEntry[];
+					leafId: string | null;
+				} | null;
+				built = r
+					? buildTranscriptFromEntries(contextPath(r.entries, r.leafId))
+					: createTranscriptState();
 			} catch {
 				built = createTranscriptState();
 			}
@@ -1120,15 +1128,26 @@ export default function App(): React.JSX.Element {
 				if (!r) return null;
 				if (!r.cancelled) {
 					// The session pivoted onto a new branch; rebuild the transcript
-					// from the (now-truncated) message history and refresh the tree.
+					// from the new leaf's context path. Passing the previous state
+					// makes this INCREMENTAL: blocks before the fork point keep
+					// their object references (memoized rows skip re-render), so
+					// only the diverged tail is rebuilt — the large-session win.
 					const id = activeTab?.id;
 					if (id) {
 						try {
-							const msgs = (await window.pi?.getMessages()) as unknown[];
-							if (msgs)
+							const e = (await window.pi?.getEntries()) as {
+								entries: SessionEntry[];
+								leafId: string | null;
+							} | null;
+							if (e) {
+								const tab = tabs.find((t) => t.id === id);
 								patchTab(id, {
-									transcript: buildTranscriptFromMessages(msgs),
+									transcript: buildTranscriptFromEntries(
+										contextPath(e.entries, e.leafId),
+										tab?.transcript,
+									),
 								});
+							}
 						} catch {
 							/* ignore — tree refresh still reflects the pivot */
 						}

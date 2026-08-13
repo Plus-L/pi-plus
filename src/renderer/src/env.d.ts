@@ -26,6 +26,8 @@ export interface SessionEntry {
 	};
 	// compaction / branch_summary
 	summary?: string;
+	// compaction: first entry kept after summarization (older ones omitted)
+	firstKeptEntryId?: string;
 	// thinking_level_change / model_change
 	thinkingLevel?: string;
 	provider?: string;
@@ -202,6 +204,11 @@ export interface PiDockApi {
 	// Session branching. The entry tree mirrors pi's SessionTreeNode but is
 	// renderer-isolated (loosely typed entry) so the UI never imports pi-core.
 	getTree: () => Promise<{ tree: SessionTreeNode[]; leafId: string | null }>;
+	// All stored entries (every branch, storage order) + the current leaf id.
+	getEntries: () => Promise<{
+		entries: SessionEntry[];
+		leafId: string | null;
+	}>;
 	getForkMessages: () => Promise<Array<{ entryId: string; text: string }>>;
 	fork: (entryId: string) => Promise<{ text: string; cancelled: boolean }>;
 	clone: () => Promise<{ cancelled: boolean }>;

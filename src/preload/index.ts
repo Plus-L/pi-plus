@@ -27,6 +27,7 @@ const api = {
 		ipcRenderer.invoke("pi:setFollowUpMode", mode),
 	// Session branching — render the entry tree + operate on branches.
 	getTree: () => ipcRenderer.invoke("pi:getTree"),
+	getEntries: () => ipcRenderer.invoke("pi:getEntries"),
 	getForkMessages: () => ipcRenderer.invoke("pi:getForkMessages"),
 	fork: (entryId: string) => ipcRenderer.invoke("pi:fork", entryId),
 	clone: () => ipcRenderer.invoke("pi:clone"),

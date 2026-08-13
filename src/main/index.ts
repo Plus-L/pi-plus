@@ -349,6 +349,11 @@ app.whenReady().then(() => {
 	// the forkable message list, and the fork/clone operations. fork pivots
 	// the session in place onto a new branch; clone duplicates the current.
 	ipcMain.handle("pi:getTree", () => client?.getTree());
+	// Session entries in storage order (ALL branches) + the current leaf id.
+	// No `since` passthrough: storage-order slicing is unsafe for rebuilds on
+	// fork (branches share storage), so the renderer computes the visible
+	// leaf path itself (sessionEntries.ts) and applies compaction rules.
+	ipcMain.handle("pi:getEntries", () => client?.getEntries());
 	ipcMain.handle("pi:getForkMessages", () => client?.getForkMessages());
 	ipcMain.handle("pi:fork", (_e, entryId: string) => client?.fork(entryId));
 	ipcMain.handle("pi:clone", () => client?.clone());
