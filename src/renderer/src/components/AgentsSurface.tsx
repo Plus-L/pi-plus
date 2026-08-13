@@ -20,6 +20,13 @@ export interface AgentStatus {
 	model: string;
 	thinkingLevel: string;
 	contextPercent: number | null;
+	/** Extension status lines (setStatus), keyed by extension-chosen key. */
+	extStatus?: Record<string, string>;
+	/** Extension widgets (setWidget), keyed by extension-chosen key. */
+	extWidgets?: Record<
+		string,
+		{ lines: string[]; placement?: "aboveEditor" | "belowEditor" }
+	>;
 }
 
 const STATUS_META: Record<
@@ -72,6 +79,14 @@ export function AgentsSurface({
 }): React.JSX.Element {
 	const meta = STATUS_META[status.engineStatus] ?? STATUS_META.idle;
 	const streaming = status.engineStatus === "connected" && status.running;
+	// Stable ordering for the keyed extension maps (insertion order of a
+	// rebuilt object literal; sorted for determinism across renders).
+	const extEntries = Object.entries(status.extStatus ?? {}).sort((a, b) =>
+		a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0,
+	);
+	const widgetEntries = Object.entries(status.extWidgets ?? {}).sort((a, b) =>
+		a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0,
+	);
 
 	return (
 		<div className="flex h-full min-h-0 flex-col overflow-y-auto">
@@ -130,6 +145,51 @@ export function AgentsSurface({
 					/>
 				</div>
 			</div>
+
+			{/* Extension status lines (setStatus) + widgets (setWidget) — live
+			    output from installed extensions. Hidden entirely when idle. */}
+			{extEntries.length > 0 && (
+				<div className="border-t border-ink-700/50">
+					<div className="px-3 pt-2 pb-1 text-[10px] font-medium tracking-widest text-ink-600 uppercase">
+						Extension status
+					</div>
+					{extEntries.map(([key, text]) => (
+						<div
+							key={key}
+							className="flex items-baseline gap-2 px-3 py-1.5"
+							title={key}
+						>
+							<span className="h-1.5 w-1.5 shrink-0 translate-y-[-1px] rounded-full bg-accent-500/70" />
+							<span className="min-w-0 flex-1 truncate text-[12px] text-ink-300">
+								{text}
+							</span>
+						</div>
+					))}
+				</div>
+			)}
+			{widgetEntries.length > 0 && (
+				<div className="border-t border-ink-700/50">
+					<div className="px-3 pt-2 pb-1 text-[10px] font-medium tracking-widest text-ink-600 uppercase">
+						Extension widgets
+					</div>
+					{widgetEntries.map(([key, w]) => (
+						<div
+							key={key}
+							className="mx-3 mb-2 rounded-lg border border-ink-700 bg-ink-900 p-2.5"
+							title={`${key}${w.placement ? ` (${w.placement})` : ""}`}
+						>
+							{w.lines.map((line, i) => (
+								<div
+									key={`${key}-${i}`}
+									className="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-ink-400"
+								>
+									{line === "" ? "\u00A0" : line}
+								</div>
+							))}
+						</div>
+					))}
+				</div>
+			)}
 
 			{/* Subagent fleet — not exposed by the engine; graceful empty state */}
 			<div className="mt-2 flex flex-col items-center gap-2 border-t border-ink-700/50 p-6 text-center">

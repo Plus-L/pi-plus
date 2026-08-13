@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconArrowDown, IconX } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS, EASE_OUT } from "./motionTokens";
 import {
 	SessionSidebarMemo,
 	type SessionInfo,
@@ -31,7 +32,13 @@ import {
 	groupBlocks,
 	type TranscriptState,
 } from "./transcript";
-import type { SessionStats, RpcCommandInfo } from "./env";
+import type {
+	SessionStats,
+	RpcCommandInfo,
+	ImageContent,
+	ExtensionUIRequest,
+	ExtensionUIResponse,
+} from "./env";
 import { applyTheme, loadTheme, type ThemeId } from "./themes";
 import {
 	applyTypography,
@@ -47,6 +54,9 @@ import {
 	type WorkingStyleId,
 } from "./components/WorkingIndicator";
 import { InitializingIndicator } from "./components/InitializingIndicator";
+import { TurnActivityIndicatorMemo } from "./components/TurnActivityIndicator";
+import { ForkPicker } from "./components/ForkPicker";
+import { ExtensionDialogs } from "./components/ExtensionDialogs";
 import { setLang, type Lang } from "./i18n";
 
 const CWD_KEY = "pi-plus:cwd";
@@ -155,6 +165,13 @@ export default function App(): React.JSX.Element {
 	// read-back for auto-retry; if pi ever adds one, load it in refreshModels.
 	const [autoCompaction, setAutoCompaction] = useState(true);
 	const [autoRetry, setAutoRetry] = useState(true);
+	// Steer/follow-up queue modes (read back from session state; default all).
+	const [steeringMode, setSteeringMode] = useState<"all" | "one-at-a-time">(
+		"all",
+	);
+	const [followUpMode, setFollowUpMode] = useState<"all" | "one-at-a-time">(
+		"all",
+	);
 	// Per-provider auth status from `pi auth check` (read-only; the full /login
 	// flow is interactive-only and not reachable via RPC).
 	const [authStatus, setAuthStatus] = useState<
@@ -182,6 +199,26 @@ export default function App(): React.JSX.Element {
 	const [modelPickerOpen, setModelPickerOpen] = useState(false);
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [settingsSection, setSettingsSection] = useState<string>("general");
+	// Fork picker dialog (open from the Branches surface or /fork).
+	const [forkPickerOpen, setForkPickerOpen] = useState(false);
+	// Extension UI bridge: a queue of pending interactive requests (shown one at
+	// a time, head first) + a stack of fire-and-forget notify toasts. These are
+	// app-global (not per-tab) so a request from a background tab's extension
+	// still surfaces while you view another.
+	const [extRequests, setExtRequests] = useState<ExtensionUIRequest[]>([]);
+	const [extToasts, setExtToasts] = useState<
+		{ id: string; message: string; notifyType?: "info" | "warning" | "error" }[]
+	>([]);
+	// Extension status lines + widgets (setStatus/setWidget) — keyed maps so a
+	// repeated key overwrites and an undefined text/lines clears it. Rendered
+	// in the Agents surface. Cleared with the extension's session.
+	const [extStatus, setExtStatus] = useState<Record<string, string>>({});
+	const [extWidgets, setExtWidgets] = useState<
+		Record<string, { lines: string[]; placement?: "aboveEditor" | "belowEditor" }>
+	>({});
+	// Bumped to force the Branches surface to re-fetch its tree (after a
+	// fork/clone lands, or after a turn settles, so the tree stays live).
+	const [branchRefreshKey, setBranchRefreshKey] = useState(0);
 
 	const [leftCollapsed, setLeftCollapsed] = useState(false);
 	const [rightCollapsed, setRightCollapsed] = useState(true);
@@ -358,12 +395,16 @@ export default function App(): React.JSX.Element {
 				model?: { provider?: string; id?: string };
 				thinkingLevel?: string;
 				autoCompactionEnabled?: boolean;
+				steeringMode?: "all" | "one-at-a-time";
+				followUpMode?: "all" | "one-at-a-time";
 			} | null;
 			if (st?.model?.provider && st.model.id)
 				setModel(`${st.model.provider}/${st.model.id}`);
 			if (st?.thinkingLevel) setThinkingLevel(st.thinkingLevel);
 			if (typeof st?.autoCompactionEnabled === "boolean")
 				setAutoCompaction(st.autoCompactionEnabled);
+			if (st?.steeringMode) setSteeringMode(st.steeringMode);
+			if (st?.followUpMode) setFollowUpMode(st.followUpMode);
 		} catch {
 			/* ignore */
 		}
@@ -535,6 +576,56 @@ export default function App(): React.JSX.Element {
 	useEffect(() => {
 		if (!window.pi) return;
 		const unsub = window.pi.onEvent(({ tabId, event }) => {
+			// Extension UI requests are app-global modals, not transcript
+			// events: handle them before tab routing. notify → toast (no
+			// response); interactive methods → queue (shown one at a time).
+			// (event.type is narrowed to JsonAgentSessionEvent, which excludes
+			// extension_ui_request, though the runtime forwards it — read the
+			// raw type field.)
+			const rawType = (event as { type?: string }).type;
+			if (rawType === "extension_ui_request") {
+				const req = event as unknown as ExtensionUIRequest;
+				if (req.method === "notify") {
+					setExtToasts((prev) => [
+						...prev,
+						{
+							id: req.id,
+							message: req.message,
+							notifyType: req.notifyType,
+						},
+					]);
+				} else if (
+					req.method === "confirm" ||
+					req.method === "select" ||
+					req.method === "input" ||
+					req.method === "editor"
+				) {
+					setExtRequests((prev) => [...prev, req]);
+				} else if (req.method === "setStatus") {
+					// Keyed upsert; undefined text clears the line.
+					setExtStatus((prev) => {
+						const next = { ...prev };
+						if (req.statusText === undefined) delete next[req.statusKey];
+						else next[req.statusKey] = req.statusText;
+						return next;
+					});
+				} else if (req.method === "setWidget") {
+					// Keyed upsert; undefined lines clear the widget.
+					setExtWidgets((prev) => {
+						const next = { ...prev };
+						if (req.widgetLines === undefined) delete next[req.widgetKey];
+						else
+							next[req.widgetKey] = {
+								lines: req.widgetLines,
+								placement: req.widgetPlacement,
+							};
+						return next;
+					});
+				}
+				// setTitle/set_editor_text: fire-and-forget UI state changes with
+				// no natural surface yet — ignored for now.
+				return;
+			}
 			setTabs((prev) =>
 				prev.map((t) => {
 					if (t.id !== tabId) return t;
@@ -731,7 +822,7 @@ export default function App(): React.JSX.Element {
 		await refreshSessions();
 	}
 
-	async function handleSend(text: string): Promise<void> {
+	async function handleSend(text: string, images?: ImageContent[]): Promise<void> {
 		if (!text || engineStatus !== "connected" || running) return;
 		let id: string | null = activeTab?.id ?? null;
 		let transcript = activeTab?.transcript ?? null;
@@ -785,7 +876,7 @@ export default function App(): React.JSX.Element {
 		// Show the working indicator immediately (agent_start arrives later).
 		// Running is per-tab: mark THIS tab busy (the active one).
 		patchTab(id, { running: true });
-		void window.pi.prompt(text).catch((e: unknown) => {
+		void window.pi.prompt(text, images).catch((e: unknown) => {
 			patchTab(id, { running: false });
 			setEngineError(e instanceof Error ? e.message : String(e));
 		});
@@ -795,6 +886,56 @@ export default function App(): React.JSX.Element {
 		void window.pi.abort();
 	}
 
+	/** Steer the agent mid-turn — inject guidance while the current turn is
+	 *  still running, without interrupting it (pi steer). Distinct from prompt
+	 *  (which would error on a busy engine). The queued count surfaces via the
+	 *  turn-activity "queued" chip from queue_update events. */
+	function handleSteer(text: string, images?: ImageContent[]): void {
+		if (!text || engineStatus !== "connected" || !running) return;
+		void window.pi?.steer(text, images).catch((e: unknown) => {
+			setEngineError(e instanceof Error ? e.message : String(e));
+		});
+	}
+
+	/** Manually compact the active session's context (pi compact()). The
+	 *  compaction_start/end events drive the in-thread "Compacting context"
+	 *  activity chip, so the user sees the work the button kicked off. */
+	function handleCompact(): void {
+		void window.pi?.compact().catch((e: unknown) => {
+			setEngineError(e instanceof Error ? e.message : String(e));
+		});
+	}
+
+	/** Rename the active session (pi setSessionName). Refreshes sessions so the
+	 *  sidebar + tab strip pick up the new name. */
+	async function handleRenameSession(name: string): Promise<void> {
+		const trimmed = name.trim();
+		if (!trimmed) return;
+		const id = activeTab?.id;
+		try {
+			await window.pi?.setSessionName(trimmed);
+			// Optimistically update the active tab title; refreshSessions syncs
+			// the sidebar and corrects any drift.
+			if (id) patchTab(id, { title: trimmed });
+			await refreshSessions();
+		} catch (e) {
+			setEngineError(e instanceof Error ? e.message : String(e));
+		}
+	}
+
+	/** Export the active session to a self-contained HTML file. Main opens a
+	 *  native save dialog; null return = user cancelled (silent, not an error). */
+	async function handleExportSession(): Promise<void> {
+		try {
+			const r = await window.pi?.exportHtml();
+			// null = cancelled; a path = success. Surface nothing on cancel.
+			if (r === undefined) return;
+			if (r === null) return;
+		} catch (e) {
+			setEngineError(e instanceof Error ? e.message : String(e));
+		}
+	}
+
 	function handleInputChange(value: string): void {
 		if (!activeTab) return;
 		patchTab(activeTab.id, { input: value });
@@ -802,7 +943,8 @@ export default function App(): React.JSX.Element {
 
 	// Agent status for the Agents surface. Memoized so RightPanel (memoized)
 	// doesn't re-render on every transcript token during streaming - only when
-	// one of these discrete values actually changes.
+	// one of these discrete values actually changes. extStatus/extWidgets are
+	// discrete keyed maps that only change on setStatus/setWidget requests.
 	const agentStatus = useMemo(
 		() => ({
 			engineStatus,
@@ -810,8 +952,18 @@ export default function App(): React.JSX.Element {
 			model,
 			thinkingLevel,
 			contextPercent: contextUsage,
+			extStatus,
+			extWidgets,
 		}),
-		[engineStatus, running, model, thinkingLevel, contextUsage],
+		[
+			engineStatus,
+			running,
+			model,
+			thinkingLevel,
+			contextUsage,
+			extStatus,
+			extWidgets,
+		],
 	);
 
 	function handleSetModel(compositeId: string): void {
@@ -842,6 +994,20 @@ export default function App(): React.JSX.Element {
 	function handleToggleRetry(enabled: boolean): void {
 		setAutoRetry(enabled);
 		void window.pi.setAutoRetry(enabled).catch(() => {
+			/* ignore */
+		});
+	}
+
+	function handleSetSteeringMode(mode: "all" | "one-at-a-time"): void {
+		setSteeringMode(mode);
+		void window.pi?.setSteeringMode(mode).catch(() => {
+			/* ignore */
+		});
+	}
+
+	function handleSetFollowUpMode(mode: "all" | "one-at-a-time"): void {
+		setFollowUpMode(mode);
+		void window.pi?.setFollowUpMode(mode).catch(() => {
 			/* ignore */
 		});
 	}
@@ -914,6 +1080,71 @@ export default function App(): React.JSX.Element {
 		setRightCollapsed(false);
 	}, []);
 
+	// Open (or focus) the Branches surface. Stable so the BranchesSurface props
+	// stay referentially stable and skip re-render during streaming.
+	// Stable open-fork-picker for the Branches surface.
+	const openForkPicker = useCallback(() => setForkPickerOpen(true), []);
+
+	// Extension UI bridge: send the renderer's answer back to the engine, then
+	// drop the answered request from the queue (the next one, if any, shows).
+	const respondExt = useCallback((response: ExtensionUIResponse) => {
+		void window.pi?.respondExtensionUi(response);
+		setExtRequests((prev) => prev.filter((r) => r.id !== response.id));
+	}, []);
+	const dismissExtToast = useCallback((id: string) => {
+		setExtToasts((prev) => prev.filter((t) => t.id !== id));
+	}, []);
+
+	/** Clone the current branch (pi clone). After it lands the engine is on a
+	 *  duplicate branch; refresh the tree + sessions so the UI reflects it. */
+	const handleClone = useCallback(async () => {
+		try {
+			const r = await window.pi?.clone();
+			if (r?.cancelled) return;
+			await refreshSessions();
+			setBranchRefreshKey((k) => k + 1);
+		} catch (e) {
+			setEngineError(e instanceof Error ? e.message : String(e));
+		}
+	}, [refreshSessions]);
+
+	/** Fork from a chosen message (pi fork). pivots the session onto a new
+	 *  branch and returns a continuation prompt. Returns the raw pi result so
+	 *  the ForkPicker can pre-fill the composer / handle cancellation. */
+	const handleFork = useCallback(
+		async (
+			entryId: string,
+		): Promise<{ text: string; cancelled: boolean } | null> => {
+			try {
+				const r = await window.pi?.fork(entryId);
+				if (!r) return null;
+				if (!r.cancelled) {
+					// The session pivoted onto a new branch; rebuild the transcript
+					// from the (now-truncated) message history and refresh the tree.
+					const id = activeTab?.id;
+					if (id) {
+						try {
+							const msgs = (await window.pi?.getMessages()) as unknown[];
+							if (msgs)
+								patchTab(id, {
+									transcript: buildTranscriptFromMessages(msgs),
+								});
+						} catch {
+							/* ignore — tree refresh still reflects the pivot */
+						}
+					}
+					await refreshSessions();
+					setBranchRefreshKey((k) => k + 1);
+				}
+				return r;
+			} catch (e) {
+				setEngineError(e instanceof Error ? e.message : String(e));
+				return null;
+			}
+		},
+		[activeTab?.id, refreshSessions],
+	);
+
 	// ------------------------------------------------------------------
 	// Render
 	// ------------------------------------------------------------------
@@ -931,6 +1162,7 @@ export default function App(): React.JSX.Element {
 	const tabItems: SessionTabItem[] = tabs.map((t) => ({
 		id: t.id,
 		title: t.title,
+		hasSession: t.sessionPath !== null,
 	}));
 
 	return (
@@ -984,6 +1216,13 @@ export default function App(): React.JSX.Element {
 						}}
 						onClose={closeTab}
 						onCloseBatch={closeTabs}
+						onRename={(id, name) => {
+							// setSessionName renames the active client session, so swap to
+							// the target tab's engine first (it owns that session).
+							void activateTabEngine(id).then(() =>
+								handleRenameSession(name),
+							);
+						}}
 						onNew={() => void handleNewSession()}
 					/>
 
@@ -994,7 +1233,7 @@ export default function App(): React.JSX.Element {
 								initial={reduceMotion ? false : { opacity: 0, y: -8 }}
 								animate={{ opacity: 1, y: 0 }}
 								exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-								transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+								transition={{ duration: 0.2, ease: EASE_OUT }}
 								className="flex items-center gap-2 border-b border-err-500/40 bg-err-500/10 px-4 py-1.5 text-[12px] text-err-400"
 							>
 								<span className="min-w-0 flex-1 truncate">
@@ -1029,7 +1268,7 @@ export default function App(): React.JSX.Element {
 								onScroll={handleScroll}
 								initial={reduceMotion ? false : { opacity: 0, y: 8 }}
 								animate={{ opacity: 1, y: 0 }}
-								transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+								transition={{ duration: 0.22, ease: EASE_OUT }}
 							>
 								<div className="mx-auto max-w-[760px] px-4 py-6">
 									{groups.map((g, i) =>
@@ -1038,6 +1277,7 @@ export default function App(): React.JSX.Element {
 												key={`m-${i}`}
 												group={g}
 												onOpenDiff={openDiff}
+												onFork={engineReady && !running ? openForkPicker : undefined}
 											/>
 										) : (
 											<ToolCardMemo
@@ -1048,9 +1288,13 @@ export default function App(): React.JSX.Element {
 										),
 									)}
 									{/* working — follows the agent's content: always at the bottom of
-									    the thread while the turn runs (Claude Code style) */}
+									    the thread while the turn runs (Claude Code style). The activity
+									    chips above it surface what the agent is doing this instant
+									    (compacting / retrying / queued) so a mid-turn compaction or
+									    auto-retry never reads as "stuck". */}
 									{running && (
-										<div className="mt-1 mb-4 ml-8">
+										<div className="mt-1 mb-4 ml-8 flex flex-col items-start gap-2">
+											<TurnActivityIndicatorMemo activity={transcript.activity} />
 											<WorkingIndicator style={workingStyle} />
 										</div>
 									)}
@@ -1067,7 +1311,7 @@ export default function App(): React.JSX.Element {
 												className="pt-[14vh]"
 												initial={reduceMotion ? false : { opacity: 0, y: 8 }}
 												animate={{ opacity: 1, y: 0 }}
-												transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+												transition={{ duration: 0.22, ease: EASE_OUT }}
 											>
 												<EmptyHero compact>
 													{/* Compact usage dashboard — heatmap + headline tiles */}
@@ -1104,12 +1348,7 @@ export default function App(): React.JSX.Element {
 										transition={
 											reduceMotion
 												? { duration: 0 }
-												: {
-														type: "spring",
-														stiffness: 480,
-														damping: 36,
-														mass: 0.8,
-													}
+												: SPRINGS.pop
 										}
 										className="pointer-events-none absolute inset-x-0 bottom-44 z-30 flex justify-center"
 									>
@@ -1140,6 +1379,7 @@ export default function App(): React.JSX.Element {
 									onQuit={() => window.pi?.closeWindow()}
 									onReload={() => void handleReload()}
 									onSend={handleSend}
+									onSteer={handleSteer}
 									running={running}
 									onStop={handleStop}
 									disabled={!engineReady}
@@ -1170,6 +1410,7 @@ export default function App(): React.JSX.Element {
 								onQuit={() => window.pi?.closeWindow()}
 								onReload={() => void handleReload()}
 								onSend={handleSend}
+								onSteer={handleSteer}
 								running={running}
 								onStop={handleStop}
 								disabled={!engineReady}
@@ -1196,6 +1437,9 @@ export default function App(): React.JSX.Element {
 						onAddSurface={addRightSurface}
 						status={agentStatus}
 						diffWrap={diffWrap}
+						onClone={handleClone}
+						onFork={openForkPicker}
+						branchRefreshKey={branchRefreshKey}
 					/>
 				</ResizablePanel>
 			</div>
@@ -1206,6 +1450,9 @@ export default function App(): React.JSX.Element {
 				contextUsage={contextUsage}
 				sessionStats={sessionStats}
 				onRetry={handleRetry}
+				onCompact={handleCompact}
+				canCompact={engineReady && !running}
+				onExport={engineReady ? handleExportSession : undefined}
 				shortcuts={[
 					{ keys: `${mod}N`, label: "New session" },
 					{ keys: `${mod}P`, label: "Open model picker" },
@@ -1228,6 +1475,25 @@ export default function App(): React.JSX.Element {
 				thinkingLevels={thinkingLevels}
 			/>
 
+			{/* Fork picker dialog — branch from any past message */}
+			<ForkPicker
+				open={forkPickerOpen}
+				onClose={() => setForkPickerOpen(false)}
+				onFork={handleFork}
+				onPrefill={(text) => {
+					// Seed the active tab's input so the Composer picks it up.
+					if (activeTab) patchTab(activeTab.id, { input: text });
+				}}
+			/>
+
+			{/* Extension UI bridge — interactive request modals + notify toasts */}
+			<ExtensionDialogs
+				request={extRequests[0] ?? null}
+				toasts={extToasts}
+				respond={respondExt}
+				dismissToast={dismissExtToast}
+			/>
+
 			{/* Settings overlay */}
 			<AnimatePresence>
 				{settingsOpen && (
@@ -1245,6 +1511,10 @@ export default function App(): React.JSX.Element {
 						onToggleCompaction={handleToggleCompaction}
 						autoRetry={autoRetry}
 						onToggleRetry={handleToggleRetry}
+						steeringOneAtATime={steeringMode === "one-at-a-time"}
+						onSteeringModeChange={(one) => handleSetSteeringMode(one ? "one-at-a-time" : "all")}
+						followUpOneAtATime={followUpMode === "one-at-a-time"}
+						onFollowUpModeChange={(one) => handleSetFollowUpMode(one ? "one-at-a-time" : "all")}
 						authStatus={authStatus}
 						onRefreshAuth={refreshAuth}
 						diffWrap={diffWrap}

@@ -34,6 +34,7 @@ const D: Record<string, { en: string; zh: string }> = {
 	files: { en: "Files", zh: "文件" },
 	diff: { en: "Diff", zh: "差异" },
 	agents: { en: "Agents", zh: "代理" },
+	branches: { en: "Branches", zh: "分支" },
 	panel: { en: "Panel", zh: "面板" },
 
 	// ── Surface descriptions (placeholder bars) ──
@@ -56,6 +57,10 @@ const D: Record<string, { en: string; zh: string }> = {
 	terminal_desc: {
 		en: "Run and inspect shell commands",
 		zh: "运行和查看 Shell 命令",
+	},
+	branches_desc: {
+		en: "Browse the session branch tree, clone or fork",
+		zh: "浏览会话分支树，克隆或派生",
 	},
 	surfaces: { en: "Surfaces", zh: "面板" },
 	add: { en: "Add", zh: "添加" },

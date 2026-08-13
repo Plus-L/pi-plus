@@ -1,4 +1,7 @@
 import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import type { ImageContent } from "@earendil-works/pi-ai";
+
+export type { ImageContent };
 
 /** Minimal local shapes — isolate renderer from pi package types. */
 export interface SessionInfo {
@@ -8,6 +11,100 @@ export interface SessionInfo {
 	updatedAt: number;
 	messageCount?: number;
 }
+
+/** A loose session entry (renderer-isolated from pi-core's SessionEntry).
+ *  Only the fields the branch tree needs to render are typed. */
+export interface SessionEntry {
+	type: string;
+	id: string;
+	parentId: string | null;
+	timestamp: string;
+	// message entries carry the AgentMessage (loosely typed here)
+	message?: {
+		role?: string;
+		content?: unknown;
+	};
+	// compaction / branch_summary
+	summary?: string;
+	// thinking_level_change / model_change
+	thinkingLevel?: string;
+	provider?: string;
+	modelId?: string;
+}
+
+/** Renderer-isolated SessionTreeNode (mirrors pi-core's SessionTreeNode). */
+export interface SessionTreeNode {
+	entry: SessionEntry;
+	children: SessionTreeNode[];
+	label?: string;
+}
+
+/** An extension_ui_request emitted by the engine (renderer-isolated subset of
+ *  pi's RpcExtensionUIRequest — interactive + notify + status/widget methods
+ *  we surface; setTitle/set_editor_text are ignored). */
+export type ExtensionUIRequest =
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "select";
+			title: string;
+			options: string[];
+			timeout?: number;
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "confirm";
+			title: string;
+			message: string;
+			timeout?: number;
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "input";
+			title: string;
+			placeholder?: string;
+			timeout?: number;
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "editor";
+			title: string;
+			prefill?: string;
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "notify";
+			message: string;
+			notifyType?: "info" | "warning" | "error";
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "setStatus";
+			/** Extension-chosen key; same key overwrites, undefined text clears. */
+			statusKey: string;
+			statusText: string | undefined;
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "setWidget";
+			/** Extension-chosen key; same key overwrites, undefined lines clear. */
+			widgetKey: string;
+			widgetLines: string[] | undefined;
+			widgetPlacement?: "aboveEditor" | "belowEditor";
+	  };
+
+/** The response we write back to the engine's stdin (mirrors pi's
+ *  RpcExtensionUIResponse union). */
+export type ExtensionUIResponse =
+	| { type: "extension_ui_response"; id: string; value: string }
+	| { type: "extension_ui_response"; id: string; confirmed: boolean }
+	| { type: "extension_ui_response"; id: string; cancelled: true };
 
 export interface AvailableModel {
 	provider: string;
@@ -97,10 +194,26 @@ export interface PiDockApi {
 	stopEngine: (tabId: string) => Promise<unknown>;
 	pathExists: (p: string) => Promise<boolean>;
 	getHomeDir: () => Promise<string>;
-	prompt: (message: string) => Promise<unknown>;
-	steer: (message: string) => Promise<unknown>;
-	followUp: (message: string) => Promise<unknown>;
+	prompt: (message: string, images?: ImageContent[]) => Promise<unknown>;
+	steer: (message: string, images?: ImageContent[]) => Promise<unknown>;
+	followUp: (message: string, images?: ImageContent[]) => Promise<unknown>;
+	setSteeringMode: (mode: "all" | "one-at-a-time") => Promise<unknown>;
+	setFollowUpMode: (mode: "all" | "one-at-a-time") => Promise<unknown>;
+	// Session branching. The entry tree mirrors pi's SessionTreeNode but is
+	// renderer-isolated (loosely typed entry) so the UI never imports pi-core.
+	getTree: () => Promise<{ tree: SessionTreeNode[]; leafId: string | null }>;
+	getForkMessages: () => Promise<Array<{ entryId: string; text: string }>>;
+	fork: (entryId: string) => Promise<{ text: string; cancelled: boolean }>;
+	clone: () => Promise<{ cancelled: boolean }>;
+	// Answer an extension_ui_request (writes extension_ui_response to the engine).
+	respondExtensionUi: (response: ExtensionUIResponse) => Promise<unknown>;
 	abort: () => Promise<unknown>;
+	compact: (instructions?: string) => Promise<unknown>;
+	// Rename the session bound to the active client. Void on success.
+	setSessionName: (name: string) => Promise<unknown>;
+	// Export the active session to HTML. Returns the written { path } or null
+	// when the user cancels the native save dialog.
+	exportHtml: () => Promise<{ path: string } | null>;
 	newSession: () => Promise<unknown>;
 	getState: () => Promise<unknown>;
 	getMessages: () => Promise<unknown>;

@@ -11,6 +11,7 @@ import {
 	IconLoader2,
 } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 import { useEscapeClose } from "./useEscapeClose";
 import {
 	canCommit,
@@ -159,7 +160,7 @@ export function GitActionsControl(): React.JSX.Element {
 						transition={
 							reduce
 								? { duration: 0 }
-								: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+								: SPRINGS.pop
 						}
 						style={{ transformOrigin: "0 0" }}
 							className="surface-popover absolute top-full right-0 z-50 mt-1 w-56 overflow-hidden py-1"
@@ -366,7 +367,7 @@ function Dialog({
 				transition={
 					reduce
 						? { duration: 0 }
-						: { type: "spring", stiffness: 480, damping: 38, mass: 0.9 }
+						: SPRINGS.pop
 				}
 					role="dialog"
 					aria-modal="true"

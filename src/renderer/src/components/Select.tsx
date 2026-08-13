@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { EASE_OUT } from "../motionTokens";
 import { IconCheck, IconChevronDown } from "@tabler/icons-react";
 
 export interface SelectOption {
@@ -212,7 +213,7 @@ export function Select({
 						transition={
 							reduce
 								? { duration: 0 }
-								: { duration: 0.14, ease: [0.16, 1, 0.3, 1] }
+								: { duration: 0.14, ease: EASE_OUT }
 						}
 						className={`absolute z-50 max-h-72 min-w-full max-w-[80vw] overflow-y-auto rounded-md border border-ink-700 bg-ink-900 p-1 shadow-[0_8px_32px_rgba(0,0,0,0.3)] ${
 							flipUp ? "bottom-full mb-1" : "top-full mt-1"

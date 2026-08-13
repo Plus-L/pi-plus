@@ -6,8 +6,11 @@ import {
 	IconCheck,
 	IconHelpCircle,
 	IconChartBar,
+	IconMinimize,
+	IconDownload,
 } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 import { useEscapeClose } from "./useEscapeClose";
 import type { SessionStats } from "../env";
 
@@ -26,6 +29,12 @@ interface Props {
 	/** Full session stats for the /session-style detail popup. */
 	sessionStats?: SessionStats | null;
 	onRetry: () => void;
+	/** Manually compact context now (pi compact()). Undefined when unavailable. */
+	onCompact?: () => void;
+	/** False while a turn is running (compact would race it) or engine not ready. */
+	canCompact?: boolean;
+	/** Export the active session to a self-contained HTML file. */
+	onExport?: () => void;
 	/** Shortcut hints shown in the help popup, e.g. [{ keys: "⌘N", label: "New session" }]. */
 	shortcuts: ShortcutHint[];
 }
@@ -44,9 +53,15 @@ export function StatusBar({
 	contextUsage,
 	sessionStats,
 	onRetry,
+	onCompact,
+	canCompact = false,
+	onExport,
 	shortcuts,
 }: Props): React.JSX.Element {
 	const over90 = contextUsage !== null && contextUsage > 90;
+	// Tint the compact affordance once context pressure is real, so the user
+	// notices the lever exactly when it starts to matter.
+	const compactNudge = contextUsage !== null && contextUsage > 70;
 	const [helpOpen, setHelpOpen] = useState(false);
 	const [usageOpen, setUsageOpen] = useState(false);
 	useEscapeClose(helpOpen || usageOpen, () => {
@@ -121,12 +136,37 @@ export function StatusBar({
 					</span>
 				</button>
 
+				{/* Manual compaction — summarize history to free context. Tints to
+				    the accent once usage passes 70% so the lever is noticed exactly
+				    when it starts to matter. Disabled mid-turn to avoid racing pi.
+				    On success the in-thread "Compacting context" activity chip lights. */}
+				{onCompact && (
+					<button
+						type="button"
+						onClick={onCompact}
+						disabled={!canCompact}
+						className={`flex items-center gap-1 rounded-[6px] px-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+							canCompact
+								? compactNudge
+									? "text-accent-400 hover:bg-ink-800"
+									: "text-ink-500 hover:bg-ink-800 hover:text-ink-200"
+								: "text-ink-500"
+						}`}
+						title="Compact context now — summarize the history to free space"
+						aria-label="Compact context"
+					>
+						<IconMinimize size={12} />
+						<span className="hidden md:inline">Compact</span>
+					</button>
+				)}
+
 				<AnimatePresence>
 					{usageOpen && (
 						<UsagePopup
 							stats={sessionStats ?? null}
 							contextPercent={contextUsage}
 							reduce={reduce}
+							onExport={onExport}
 						/>
 					)}
 				</AnimatePresence>
@@ -167,7 +207,7 @@ export function StatusBar({
 							transition={
 								reduce
 									? { duration: 0 }
-									: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+									: SPRINGS.pop
 							}
 							style={{ transformOrigin: "100% 100%" }}
 							className="absolute right-0 bottom-full mb-2 z-50 max-h-[70vh] w-72 overflow-y-auto rounded-[12px] border border-ink-700 bg-ink-900 p-1.5 shadow-[0_18px_44px_-18px_rgba(0,0,0,0.8),0_1px_0_rgba(255,255,255,0.04)_inset]"
@@ -238,10 +278,12 @@ function UsagePopup({
 	stats,
 	contextPercent,
 	reduce,
+	onExport,
 }: {
 	stats: SessionStats | null;
 	contextPercent: number | null;
 	reduce: boolean | null;
+	onExport?: () => void;
 }): React.JSX.Element {
 	const tokens = stats?.tokens;
 	const ctx = stats?.contextUsage;
@@ -259,7 +301,7 @@ function UsagePopup({
 			transition={
 				reduce
 					? { duration: 0 }
-					: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+					: SPRINGS.pop
 			}
 			style={{ transformOrigin: "0% 100%" }}
 			className="absolute left-0 bottom-full mb-2 z-50 w-[320px] rounded-[12px] border border-ink-700 bg-ink-900 p-2.5 shadow-[0_18px_44px_-18px_rgba(0,0,0,0.8),0_1px_0_rgba(255,255,255,0.04)_inset]"
@@ -366,6 +408,20 @@ function UsagePopup({
 					</span>
 				</div>
 			) : null}
+
+			{/* Export to HTML — a self-contained shareable artifact. Native save
+			    dialog opens in main; surfaced here as the session-level action. */}
+			{onExport && (
+				<button
+					type="button"
+					onClick={onExport}
+					className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-[8px] border border-ink-700 bg-ink-850 px-2.5 py-2 text-[12px] text-ink-200 transition-colors hover:border-ink-600 hover:bg-ink-800 active:scale-[0.99]"
+					title="Export this session to a self-contained HTML file"
+				>
+					<IconDownload size={13} className="shrink-0 text-ink-400" />
+					Export session as HTML
+				</button>
+			)}
 		</motion.div>
 	);
 }

@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from "motion/react";
+import { EASE_OUT } from "../motionTokens";
 import { InitializingIndicator } from "./InitializingIndicator";
 import { EmptyHero } from "./EmptyHero";
 import { UsageStats } from "./UsageStats";
@@ -33,7 +34,7 @@ export function HomePage({
 					transition: {
 						duration: 0.5,
 						delay,
-						ease: [0.16, 1, 0.3, 1] as const,
+						ease: EASE_OUT,
 					},
 				};
 
@@ -42,7 +43,10 @@ export function HomePage({
 			{/* Ambient depth — fixed-feel layer, never intercepts input */}
 			<div className="ambient-glow" aria-hidden />
 
-			<div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 pb-10 pt-[18vh]">
+			{/* pb for the docked composer; symmetric-ish padding keeps the hero
+			    optically centered (justify-center handles the vertical rhythm,
+			    so the top padding only matters when content overflows to scroll). */}
+			<div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 pb-10 pt-10">
 				{/* Hero: brand mark + tight display type */}
 				<motion.div {...enter(0)}>
 					<EmptyHero>

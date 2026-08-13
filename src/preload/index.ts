@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import type { ImageContent } from "@earendil-works/pi-ai";
 
 /**
  * Renderer-facing API. KEEP THIS THE SINGLE IPC GROUND TRUTH.
@@ -14,10 +15,32 @@ const api = {
 	stopEngine: (tabId: string) => ipcRenderer.invoke("pi:stopEngine", tabId),
 	pathExists: (p: string) => ipcRenderer.invoke("pi:pathExists", p),
 	getHomeDir: () => ipcRenderer.invoke("pi:getHomeDir"),
-	prompt: (message: string) => ipcRenderer.invoke("pi:prompt", message),
-	steer: (message: string) => ipcRenderer.invoke("pi:steer", message),
-	followUp: (message: string) => ipcRenderer.invoke("pi:followUp", message),
+	prompt: (message: string, images?: ImageContent[]) =>
+		ipcRenderer.invoke("pi:prompt", message, images),
+	steer: (message: string, images?: ImageContent[]) =>
+		ipcRenderer.invoke("pi:steer", message, images),
+	followUp: (message: string, images?: ImageContent[]) =>
+		ipcRenderer.invoke("pi:followUp", message, images),
+	setSteeringMode: (mode: "all" | "one-at-a-time") =>
+		ipcRenderer.invoke("pi:setSteeringMode", mode),
+	setFollowUpMode: (mode: "all" | "one-at-a-time") =>
+		ipcRenderer.invoke("pi:setFollowUpMode", mode),
+	// Session branching — render the entry tree + operate on branches.
+	getTree: () => ipcRenderer.invoke("pi:getTree"),
+	getForkMessages: () => ipcRenderer.invoke("pi:getForkMessages"),
+	fork: (entryId: string) => ipcRenderer.invoke("pi:fork", entryId),
+	clone: () => ipcRenderer.invoke("pi:clone"),
+	// Answer an extension_ui_request (write extension_ui_response to the engine).
+	// Payload is opaque here — the typed shape lives in the renderer's env.d.ts.
+	respondExtensionUi: (response: Record<string, unknown>) =>
+		ipcRenderer.invoke("pi:respondExtensionUi", response),
 	abort: () => ipcRenderer.invoke("pi:abort"),
+	compact: (instructions?: string) => ipcRenderer.invoke("pi:compact", instructions),
+	// Rename the active session (pi setSessionName).
+	setSessionName: (name: string) => ipcRenderer.invoke("pi:setSessionName", name),
+	// Export the active session to HTML; main opens a save dialog and returns
+	// { path } on success or null if the user cancelled.
+	exportHtml: () => ipcRenderer.invoke("pi:exportHtml"),
 	newSession: () => ipcRenderer.invoke("pi:newSession"),
 	getState: () => ipcRenderer.invoke("pi:getState"),
 	getMessages: () => ipcRenderer.invoke("pi:getMessages"),

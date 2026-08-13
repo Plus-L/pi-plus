@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion, AnimatePresence } from "motion/react";
+import { SPRINGS, EASE_OUT } from "../motionTokens";
 import { useEscapeClose } from "./useEscapeClose";
 import {
 	IconPlus,
@@ -211,7 +212,7 @@ export function SessionSidebar({
 								initial={false}
 								animate={{ rotate: allCollapsed ? 180 : 0 }}
 								transition={
-									reduce ? { duration: 0 } : { duration: 0.28, ease: [0.16, 1, 0.3, 1] }
+									reduce ? { duration: 0 } : { duration: 0.28, ease: EASE_OUT }
 								}
 								className="flex"
 							>
@@ -298,7 +299,7 @@ export function SessionSidebar({
 							<motion.div
 								initial={false}
 								animate={isCollapsed ? { height: 0, opacity: 0 } : { height: "auto", opacity: 1 }}
-								transition={reduce ? { duration: 0 } : { duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+								transition={reduce ? { duration: 0 } : { duration: 0.22, ease: EASE_OUT }}
 								aria-hidden={isCollapsed || undefined}
 								{...(isCollapsed ? { inert: "" } : {})}
 								className="overflow-hidden"
@@ -327,11 +328,7 @@ export function SessionSidebar({
 														<motion.span
 															layoutId="session-active-marker"
 															className="absolute top-1/2 -left-[9px] h-4 w-[2px] -translate-y-1/2 rounded-full bg-accent-400"
-															transition={{
-																type: "spring",
-																stiffness: 520,
-																damping: 42,
-															}}
+															transition={SPRINGS.marker}
 														/>
 													))}
 												<div className="flex items-center justify-between gap-2">
@@ -416,7 +413,7 @@ export function SessionSidebar({
 							transition={
 								reduce
 									? { duration: 0 }
-									: { type: "spring", stiffness: 480, damping: 38 }
+									: SPRINGS.pop
 							}
 							className="w-[320px] rounded-xl border border-ink-700 bg-ink-900 p-5 shadow-[0_8px_32px_rgba(0,0,0,0.3)]"
 							onClick={(e) => e.stopPropagation()}

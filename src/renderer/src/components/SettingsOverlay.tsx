@@ -14,6 +14,7 @@ import {
 	IconChartBar,
 } from "@tabler/icons-react";
 import { motion, useReducedMotion } from "motion/react";
+import { SPRINGS, EASE_OUT } from "../motionTokens";
 import { useEscapeClose } from "./useEscapeClose";
 import { THEMES, type ThemeId } from "../themes";
 import {
@@ -52,6 +53,12 @@ interface Props {
 	onToggleCompaction: (enabled: boolean) => void;
 	autoRetry: boolean;
 	onToggleRetry: (enabled: boolean) => void;
+	/** Steer queue mode. true = "one-at-a-time" (only first queued steer runs),
+	 *  false = "all". */
+	steeringOneAtATime: boolean;
+	onSteeringModeChange: (oneAtATime: boolean) => void;
+	followUpOneAtATime: boolean;
+	onFollowUpModeChange: (oneAtATime: boolean) => void;
 	authStatus: Record<string, "ready" | "not_ready" | "invalid">;
 	onRefreshAuth: () => void;
 	diffWrap: boolean;
@@ -178,6 +185,10 @@ function SectionContent({
 	onToggleCompaction,
 	autoRetry,
 	onToggleRetry,
+	steeringOneAtATime,
+	onSteeringModeChange,
+	followUpOneAtATime,
+	onFollowUpModeChange,
 	authStatus,
 	onRefreshAuth,
 	diffWrap,
@@ -206,6 +217,12 @@ function SectionContent({
 	onToggleCompaction: (enabled: boolean) => void;
 	autoRetry: boolean;
 	onToggleRetry: (enabled: boolean) => void;
+	/** Steer queue mode. true = "one-at-a-time" (only first queued steer runs),
+	 *  false = "all". */
+	steeringOneAtATime: boolean;
+	onSteeringModeChange: (oneAtATime: boolean) => void;
+	followUpOneAtATime: boolean;
+	onFollowUpModeChange: (oneAtATime: boolean) => void;
 	authStatus: Record<string, "ready" | "not_ready" | "invalid">;
 	onRefreshAuth: () => void;
 	diffWrap: boolean;
@@ -390,6 +407,34 @@ function SectionContent({
 							checked={autoRetry}
 							onChange={onToggleRetry}
 							aria-label={t("auto_retry")}
+						/>
+					</div>
+					<div className={row}>
+						<div>
+							<div className={label}>Steer one at a time</div>
+							<div className={desc}>
+								When on, only the first mid-run steer runs each turn; the rest
+								are drained. Off = every queued steer is applied.
+							</div>
+						</div>
+						<Toggle
+							checked={steeringOneAtATime}
+							onChange={onSteeringModeChange}
+							aria-label="Steer one at a time"
+						/>
+					</div>
+					<div className={row}>
+						<div>
+							<div className={label}>Follow-up one at a time</div>
+							<div className={desc}>
+								When on, only the first follow-up message runs after this turn;
+								the rest queue. Off = all follow-ups run in sequence.
+							</div>
+						</div>
+						<Toggle
+							checked={followUpOneAtATime}
+							onChange={onFollowUpModeChange}
+							aria-label="Follow-up one at a time"
 						/>
 					</div>
 				</div>
@@ -609,6 +654,10 @@ export function SettingsOverlay({
 	onToggleCompaction,
 	autoRetry,
 	onToggleRetry,
+	steeringOneAtATime,
+	onSteeringModeChange,
+	followUpOneAtATime,
+	onFollowUpModeChange,
 	authStatus,
 	onRefreshAuth,
 	diffWrap,
@@ -654,7 +703,7 @@ export function SettingsOverlay({
 				transition={
 					reduce
 						? { duration: 0 }
-						: { type: "spring", stiffness: 420, damping: 36, mass: 0.9 }
+						: SPRINGS.glide
 				}
 				className="m-auto flex h-[80%] w-[85%] max-w-[900px] overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
 				onClick={(e) => e.stopPropagation()}
@@ -741,7 +790,7 @@ export function SettingsOverlay({
 						key={activeSection.id}
 						initial={reduce ? false : { opacity: 0, x: 8 }}
 						animate={{ opacity: 1, x: 0 }}
-						transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+						transition={{ duration: 0.18, ease: EASE_OUT }}
 					>
 						<SectionContent
 							id={activeSection.id}
@@ -757,6 +806,10 @@ export function SettingsOverlay({
 							onToggleCompaction={onToggleCompaction}
 							autoRetry={autoRetry}
 							onToggleRetry={onToggleRetry}
+							steeringOneAtATime={steeringOneAtATime}
+							onSteeringModeChange={onSteeringModeChange}
+							followUpOneAtATime={followUpOneAtATime}
+							onFollowUpModeChange={onFollowUpModeChange}
 							authStatus={authStatus}
 							onRefreshAuth={onRefreshAuth}
 							diffWrap={diffWrap}

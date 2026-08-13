@@ -11,6 +11,7 @@ import {
 } from "./sessionStore";
 import { computeUsageStats, type UsageRange } from "./usageStats";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import {
 	registerPtyIpc,
 	setPtyWindow,
@@ -323,12 +324,90 @@ app.whenReady().then(() => {
 		"pi:getHomeDir",
 		() => process.env.HOME ?? process.env.USERPROFILE ?? process.cwd(),
 	);
-	ipcMain.handle("pi:prompt", (_e, message: string) => client?.prompt(message));
-	ipcMain.handle("pi:steer", (_e, message: string) => client?.steer(message));
-	ipcMain.handle("pi:followUp", (_e, message: string) =>
-		client?.followUp(message),
+	ipcMain.handle("pi:prompt", (_e, message: string, images?: ImageContent[]) =>
+		client?.prompt(message, images),
 	);
+	ipcMain.handle(
+		"pi:steer",
+		(_e, message: string, images?: ImageContent[]) =>
+			client?.steer(message, images),
+	);
+	ipcMain.handle(
+		"pi:followUp",
+		(_e, message: string, images?: ImageContent[]) =>
+			client?.followUp(message, images),
+	);
+	// Steer/follow-up queue modes: "all" processes every queued message;
+	// "one-at-a-time" processes only the first then drains the rest.
+	ipcMain.handle("pi:setSteeringMode", (_e, mode: "all" | "one-at-a-time") =>
+		client?.setSteeringMode(mode),
+	);
+	ipcMain.handle("pi:setFollowUpMode", (_e, mode: "all" | "one-at-a-time") =>
+		client?.setFollowUpMode(mode),
+	);
+	// Session branching: the session's entry tree (with current leaf id),
+	// the forkable message list, and the fork/clone operations. fork pivots
+	// the session in place onto a new branch; clone duplicates the current.
+	ipcMain.handle("pi:getTree", () => client?.getTree());
+	ipcMain.handle("pi:getForkMessages", () => client?.getForkMessages());
+	ipcMain.handle("pi:fork", (_e, entryId: string) => client?.fork(entryId));
+	ipcMain.handle("pi:clone", () => client?.clone());
+	// Extension UI response path: extensions emit extension_ui_request (these
+	// already flow to the renderer via the event stream); the renderer shows a
+	// dialog and sends the answer back here. RpcClient doesn't expose a public
+	// respond method — the documented RPC contract is "write a JSON
+	// extension_ui_response line to the engine's stdin" (see pi's
+	// examples/rpc-extension-ui.ts), so we reach the spawned child's stdin.
+	// Isolated private access with the reason noted; the wire shape is public.
+	ipcMain.handle("pi:respondExtensionUi", (_e, response: unknown) => {
+		if (!client) return;
+		// RpcClient keeps its spawned child private; reach the stdin via unknown.
+		const proc = (
+			client as unknown as {
+				process?: {
+					stdin?: { write: (s: string) => boolean } | null;
+				};
+			}
+		).process;
+		if (!proc?.stdin) return;
+		try {
+			proc.stdin.write(`${JSON.stringify(response)}\n`);
+		} catch {
+			/* engine stdin closed / process gone — nothing to do */
+		}
+	});
 	ipcMain.handle("pi:abort", () => client?.abort());
+	// Manual compaction: summarize the history to free context on demand.
+	// Pairs with the auto-compaction toggle and the in-thread compaction
+	// activity chip (compaction_start/end events surface in the transcript).
+	ipcMain.handle("pi:compact", (_e, instructions?: string) =>
+		client?.compact(instructions),
+	);
+	// Rename the session bound to the active client (its current session).
+	// Only the active session is renameable via RPC; session_info_changed /
+	// refreshSessions propagate the new name to the sidebar + tab strip.
+	ipcMain.handle("pi:setSessionName", (_e, name: string) =>
+		client?.setSessionName(name),
+	);
+	// Export the active session to a self-contained HTML file. We resolve a
+	// user-picked save path here (renderer can't open native save dialogs),
+	// then let pi write it. Falls back to default if the user cancels.
+	ipcMain.handle("pi:exportHtml", async () => {
+		if (!client) return null;
+		// showSaveDialog has two overloads — (options) and (window, options) —
+		// and accepts no `undefined` for the window, so branch on focus.
+		const focused = BrowserWindow.getFocusedWindow();
+		const opts: Electron.SaveDialogOptions = {
+			title: "Export session",
+			defaultPath: "session.html",
+			filters: [{ name: "HTML", extensions: ["html"] }],
+		};
+		const res = focused
+			? await dialog.showSaveDialog(focused, opts)
+			: await dialog.showSaveDialog(opts);
+		if (res.canceled || !res.filePath) return null;
+		return client.exportHtml(res.filePath);
+	});
 	ipcMain.handle("pi:newSession", () => client?.newSession());
 	ipcMain.handle("pi:getState", () => client?.getState());
 	ipcMain.handle("pi:getMessages", () => client?.getMessages());

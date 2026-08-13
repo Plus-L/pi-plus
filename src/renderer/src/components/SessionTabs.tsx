@@ -1,10 +1,13 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { IconPlus, IconX } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 
 export interface SessionTabItem {
 	id: string;
 	title: string;
+	/** True when this tab is bound to a real session (renameable via RPC). */
+	hasSession?: boolean;
 }
 
 export type CloseBatchMode = "others" | "right" | "all";
@@ -16,6 +19,8 @@ interface Props {
 	onClose: (id: string) => void;
 	/** Tab-strip context-menu batch close (close others / right / all). */
 	onCloseBatch: (mode: CloseBatchMode, keepId: string) => void;
+	/** Rename the tab's bound session (pi setSessionName). Called on commit. */
+	onRename?: (id: string, name: string) => void;
 	onNew: () => void;
 }
 
@@ -35,6 +40,7 @@ export function SessionTabs({
 	onActivate,
 	onClose,
 	onCloseBatch,
+	onRename,
 	onNew,
 }: Props): React.JSX.Element {
 	const reduce = useReducedMotion();
@@ -42,6 +48,11 @@ export function SessionTabs({
 		null,
 	);
 	const menuRef = useRef<HTMLDivElement>(null);
+	// Inline rename: editingId holds the tab being renamed; draft is local so
+	// each keystroke re-renders only this tab strip.
+	const [editingId, setEditingId] = useState<string | null>(null);
+	const [renameDraft, setRenameDraft] = useState("");
+	const renameInputRef = useRef<HTMLInputElement>(null);
 
 	// Close the context menu on outside click / Escape. Registered only while
 	// open to avoid a permanent global listener.
@@ -68,6 +79,26 @@ export function SessionTabs({
 		{ mode: "all", label: "Close all tabs" },
 	];
 
+	// Focus the rename input once when it mounts (Enter commits, Esc cancels).
+	useEffect(() => {
+		if (editingId) renameInputRef.current?.focus();
+	}, [editingId]);
+
+	function beginRename(tab: SessionTabItem): void {
+		if (!onRename || !tab.hasSession) return;
+		setEditingId(tab.id);
+		setRenameDraft(tab.title);
+		setMenu(null);
+	}
+
+	function commitRename(): void {
+		if (editingId) {
+			const name = renameDraft.trim();
+			if (name && onRename) onRename(editingId, name);
+		}
+		setEditingId(null);
+	}
+
 	return (
 		<div className="flex shrink-0 items-center overflow-x-auto border-b border-ink-700/50 bg-ink-900 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 			{tabs.map((t) => (
@@ -93,14 +124,28 @@ export function SessionTabs({
 							<motion.span
 								layoutId="session-tab-accent"
 								className="absolute inset-x-0 top-0 h-[2px] bg-accent-400"
-								transition={{
-									type: "spring",
-									stiffness: 520,
-									damping: 42,
-								}}
+								transition={SPRINGS.marker}
 							/>
 						))}
 					<span className="truncate">{truncate10(t.title)}</span>
+					{/* Inline rename input — replaces the title while editing this tab.
+					    Keyed per-tab draft; Enter commits, Esc cancels, blur commits. */}
+					{editingId === t.id && (
+						<input
+							ref={renameInputRef}
+							value={renameDraft}
+							onChange={(e) => setRenameDraft(e.target.value)}
+							onClick={(e) => e.stopPropagation()}
+							onKeyDown={(e) => {
+								e.stopPropagation();
+								if (e.key === "Enter") commitRename();
+								else if (e.key === "Escape") setEditingId(null);
+							}}
+							onBlur={commitRename}
+							className="w-28 rounded border border-ink-600 bg-ink-850 px-1 py-0 text-[11px] text-ink-100 outline-none focus:border-accent-500"
+							aria-label="Session name"
+						/>
+					)}
 					<button
 						onClick={(e) => {
 							e.stopPropagation();
@@ -133,9 +178,25 @@ export function SessionTabs({
 						transition={{ duration: 0.12 }}
 						style={{ left: menu.x, top: menu.y }}
 						className="fixed z-50 min-w-[160px] overflow-hidden rounded-lg border border-ink-700 bg-ink-900 py-1 text-[12px] shadow-lg shadow-ink-950/50"
-						onClick={(e) => e.stopPropagation()}
-					>
-						{MENU_ITEMS.map((item) => (
+							onClick={(e) => e.stopPropagation()}
+						>
+							{/* Rename — only for tabs bound to a real session (pi
+							    setSessionName operates on the active client session). */}
+							{onRename && (
+								<button
+									onClick={() => {
+										const tab = tabs.find((tt) => tt.id === menu.id);
+										if (tab) beginRename(tab);
+									}}
+									disabled={
+										!tabs.find((tt) => tt.id === menu.id)?.hasSession
+									}
+									className="block w-full px-3 py-1.5 text-left text-ink-300 transition-colors hover:bg-ink-800 hover:text-ink-100 disabled:cursor-not-allowed disabled:text-ink-600"
+								>
+									Rename session
+								</button>
+							)}
+							{MENU_ITEMS.map((item) => (
 							<button
 								key={item.mode}
 								onClick={() => {

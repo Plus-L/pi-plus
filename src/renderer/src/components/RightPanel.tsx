@@ -1,5 +1,6 @@
 import { memo, useState, useRef, useEffect } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 import {
 	IconX,
 	IconFileDiff,
@@ -9,15 +10,23 @@ import {
 	IconGlobe,
 	IconChevronRight,
 	IconRobot,
+	IconGitBranch,
 } from "@tabler/icons-react";
 import { TerminalSurface } from "./TerminalSurface";
 import { FilesSurface } from "./FilesSurface";
 import { BrowserSurface } from "./BrowserSurface";
 import { DiffSurface } from "./DiffSurface";
 import { AgentsSurface, type AgentStatus } from "./AgentsSurface";
+import { BranchesSurface } from "./BranchesSurface";
 import { t } from "../i18n";
 
-export type SurfaceKind = "diff" | "terminal" | "files" | "browser" | "agents";
+export type SurfaceKind =
+	| "diff"
+	| "terminal"
+	| "files"
+	| "browser"
+	| "agents"
+	| "branches";
 
 export interface RightTab {
 	id: string;
@@ -33,6 +42,12 @@ interface Props {
 	onAddSurface: (kind: SurfaceKind) => void;
 	status: AgentStatus;
 	diffWrap: boolean;
+	/** Branch surface: clone the current branch (pi clone). */
+	onClone: () => void;
+	/** Branch surface: open the fork picker. */
+	onFork: () => void;
+	/** Branch surface: bumped to force a tree refresh (after fork/clone/turn). */
+	branchRefreshKey: number;
 }
 
 const TAB_ICON: Record<SurfaceKind, React.JSX.Element> = {
@@ -41,6 +56,7 @@ const TAB_ICON: Record<SurfaceKind, React.JSX.Element> = {
 	files: <IconFolder size={13} />,
 	browser: <IconGlobe size={13} />,
 	agents: <IconRobot size={13} />,
+	branches: <IconGitBranch size={13} />,
 };
 
 /** Tab label; CSS owns visual truncation while title retains the full path. */
@@ -86,6 +102,12 @@ const PLACEHOLDER_BARS: {
 		title: "Terminal",
 		desc: "Run and inspect shell commands",
 	},
+	{
+		kind: "branches",
+		icon: <IconGitBranch size={15} />,
+		title: "Branches",
+		desc: "Browse the session branch tree, clone or fork",
+	},
 ];
 
 /**
@@ -100,6 +122,9 @@ export const RightPanel = memo(function RightPanel({
 	onAddSurface,
 	status,
 	diffWrap,
+	onClone,
+	onFork,
+	branchRefreshKey,
 }: Props): React.JSX.Element {
 	const active = tabs.find((t) => t.id === activeTab) ?? tabs[0];
 	const [addOpen, setAddOpen] = useState(false);
@@ -139,11 +164,7 @@ export const RightPanel = memo(function RightPanel({
 							<motion.span
 								layoutId="right-tab-accent"
 								className="absolute inset-x-0 bottom-0 h-[2px] bg-accent-500"
-								transition={{
-									type: "spring",
-									stiffness: 520,
-									damping: 42,
-								}}
+								transition={SPRINGS.marker}
 							/>
 						))}
 					<span className={t.id === active?.id ? "text-accent-400" : ""}>
@@ -182,7 +203,7 @@ export const RightPanel = memo(function RightPanel({
 								transition={
 									reduce
 										? { duration: 0 }
-										: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+										: SPRINGS.pop
 								}
 								style={{ transformOrigin: "100% 0" }}
 									className="surface-popover absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden py-1"
@@ -247,6 +268,12 @@ export const RightPanel = memo(function RightPanel({
 				<BrowserSurface />
 			) : active?.kind === "agents" ? (
 				<AgentsSurface status={status} />
+			) : active?.kind === "branches" ? (
+				<BranchesSurface
+					onClone={onClone}
+					onFork={onFork}
+					refreshKey={branchRefreshKey}
+				/>
 			) : null}
 		</aside>
 	);
