@@ -39,6 +39,56 @@ export interface SessionTreeNode {
 	label?: string;
 }
 
+/** An extension_ui_request emitted by the engine (renderer-isolated subset of
+ *  pi's RpcExtensionUIRequest — only the interactive + notify methods we
+ *  surface; setStatus/setWidget/setTitle/set_editor_text are ignored). */
+export type ExtensionUIRequest =
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "select";
+			title: string;
+			options: string[];
+			timeout?: number;
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "confirm";
+			title: string;
+			message: string;
+			timeout?: number;
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "input";
+			title: string;
+			placeholder?: string;
+			timeout?: number;
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "editor";
+			title: string;
+			prefill?: string;
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "notify";
+			message: string;
+			notifyType?: "info" | "warning" | "error";
+	  };
+
+/** The response we write back to the engine's stdin (mirrors pi's
+ *  RpcExtensionUIResponse union). */
+export type ExtensionUIResponse =
+	| { type: "extension_ui_response"; id: string; value: string }
+	| { type: "extension_ui_response"; id: string; confirmed: boolean }
+	| { type: "extension_ui_response"; id: string; cancelled: true };
+
 export interface AvailableModel {
 	provider: string;
 	id: string;
@@ -138,6 +188,8 @@ export interface PiDockApi {
 	getForkMessages: () => Promise<Array<{ entryId: string; text: string }>>;
 	fork: (entryId: string) => Promise<{ text: string; cancelled: boolean }>;
 	clone: () => Promise<{ cancelled: boolean }>;
+	// Answer an extension_ui_request (writes extension_ui_response to the engine).
+	respondExtensionUi: (response: ExtensionUIResponse) => Promise<unknown>;
 	abort: () => Promise<unknown>;
 	compact: (instructions?: string) => Promise<unknown>;
 	// Rename the session bound to the active client. Void on success.

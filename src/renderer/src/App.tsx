@@ -31,7 +31,13 @@ import {
 	groupBlocks,
 	type TranscriptState,
 } from "./transcript";
-import type { SessionStats, RpcCommandInfo, ImageContent } from "./env";
+import type {
+	SessionStats,
+	RpcCommandInfo,
+	ImageContent,
+	ExtensionUIRequest,
+	ExtensionUIResponse,
+} from "./env";
 import { applyTheme, loadTheme, type ThemeId } from "./themes";
 import {
 	applyTypography,
@@ -49,6 +55,7 @@ import {
 import { InitializingIndicator } from "./components/InitializingIndicator";
 import { TurnActivityIndicatorMemo } from "./components/TurnActivityIndicator";
 import { ForkPicker } from "./components/ForkPicker";
+import { ExtensionDialogs } from "./components/ExtensionDialogs";
 import { setLang, type Lang } from "./i18n";
 
 const CWD_KEY = "pi-plus:cwd";
@@ -193,6 +200,14 @@ export default function App(): React.JSX.Element {
 	const [settingsSection, setSettingsSection] = useState<string>("general");
 	// Fork picker dialog (open from the Branches surface or /fork).
 	const [forkPickerOpen, setForkPickerOpen] = useState(false);
+	// Extension UI bridge: a queue of pending interactive requests (shown one at
+	// a time, head first) + a stack of fire-and-forget notify toasts. These are
+	// app-global (not per-tab) so a request from a background tab's extension
+	// still surfaces while you view another.
+	const [extRequests, setExtRequests] = useState<ExtensionUIRequest[]>([]);
+	const [extToasts, setExtToasts] = useState<
+		{ id: string; message: string; notifyType?: "info" | "warning" | "error" }[]
+	>([]);
 	// Bumped to force the Branches surface to re-fetch its tree (after a
 	// fork/clone lands, or after a turn settles, so the tree stays live).
 	const [branchRefreshKey, setBranchRefreshKey] = useState(0);
@@ -553,6 +568,36 @@ export default function App(): React.JSX.Element {
 	useEffect(() => {
 		if (!window.pi) return;
 		const unsub = window.pi.onEvent(({ tabId, event }) => {
+			// Extension UI requests are app-global modals, not transcript
+			// events: handle them before tab routing. notify → toast (no
+			// response); interactive methods → queue (shown one at a time).
+			// (event.type is narrowed to JsonAgentSessionEvent, which excludes
+			// extension_ui_request, though the runtime forwards it — read the
+			// raw type field.)
+			const rawType = (event as { type?: string }).type;
+			if (rawType === "extension_ui_request") {
+				const req = event as unknown as ExtensionUIRequest;
+				if (req.method === "notify") {
+					setExtToasts((prev) => [
+						...prev,
+						{
+							id: req.id,
+							message: req.message,
+							notifyType: req.notifyType,
+						},
+					]);
+				} else if (
+					req.method === "confirm" ||
+					req.method === "select" ||
+					req.method === "input" ||
+					req.method === "editor"
+				) {
+					setExtRequests((prev) => [...prev, req]);
+				}
+				// setStatus/setWidget/setTitle/set_editor_text: fire-and-forget UI
+				// state changes with no natural surface yet — ignored for now.
+				return;
+			}
 			setTabs((prev) =>
 				prev.map((t) => {
 					if (t.id !== tabId) return t;
@@ -1001,6 +1046,16 @@ export default function App(): React.JSX.Element {
 	// Stable open-fork-picker for the Branches surface.
 	const openForkPicker = useCallback(() => setForkPickerOpen(true), []);
 
+	// Extension UI bridge: send the renderer's answer back to the engine, then
+	// drop the answered request from the queue (the next one, if any, shows).
+	const respondExt = useCallback((response: ExtensionUIResponse) => {
+		void window.pi?.respondExtensionUi(response);
+		setExtRequests((prev) => prev.filter((r) => r.id !== response.id));
+	}, []);
+	const dismissExtToast = useCallback((id: string) => {
+		setExtToasts((prev) => prev.filter((t) => t.id !== id));
+	}, []);
+
 	/** Clone the current branch (pi clone). After it lands the engine is on a
 	 *  duplicate branch; refresh the tree + sessions so the UI reflects it. */
 	const handleClone = useCallback(async () => {
@@ -1394,6 +1449,14 @@ export default function App(): React.JSX.Element {
 					// Seed the active tab's input so the Composer picks it up.
 					if (activeTab) patchTab(activeTab.id, { input: text });
 				}}
+			/>
+
+			{/* Extension UI bridge — interactive request modals + notify toasts */}
+			<ExtensionDialogs
+				request={extRequests[0] ?? null}
+				toasts={extToasts}
+				respond={respondExt}
+				dismissToast={dismissExtToast}
 			/>
 
 			{/* Settings overlay */}

@@ -352,6 +352,30 @@ app.whenReady().then(() => {
 	ipcMain.handle("pi:getForkMessages", () => client?.getForkMessages());
 	ipcMain.handle("pi:fork", (_e, entryId: string) => client?.fork(entryId));
 	ipcMain.handle("pi:clone", () => client?.clone());
+	// Extension UI response path: extensions emit extension_ui_request (these
+	// already flow to the renderer via the event stream); the renderer shows a
+	// dialog and sends the answer back here. RpcClient doesn't expose a public
+	// respond method — the documented RPC contract is "write a JSON
+	// extension_ui_response line to the engine's stdin" (see pi's
+	// examples/rpc-extension-ui.ts), so we reach the spawned child's stdin.
+	// Isolated private access with the reason noted; the wire shape is public.
+	ipcMain.handle("pi:respondExtensionUi", (_e, response: unknown) => {
+		if (!client) return;
+		// RpcClient keeps its spawned child private; reach the stdin via unknown.
+		const proc = (
+			client as unknown as {
+				process?: {
+					stdin?: { write: (s: string) => boolean } | null;
+				};
+			}
+		).process;
+		if (!proc?.stdin) return;
+		try {
+			proc.stdin.write(`${JSON.stringify(response)}\n`);
+		} catch {
+			/* engine stdin closed / process gone — nothing to do */
+		}
+	});
 	ipcMain.handle("pi:abort", () => client?.abort());
 	// Manual compaction: summarize the history to free context on demand.
 	// Pairs with the auto-compaction toggle and the in-thread compaction

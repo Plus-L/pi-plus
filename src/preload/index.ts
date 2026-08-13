@@ -30,6 +30,10 @@ const api = {
 	getForkMessages: () => ipcRenderer.invoke("pi:getForkMessages"),
 	fork: (entryId: string) => ipcRenderer.invoke("pi:fork", entryId),
 	clone: () => ipcRenderer.invoke("pi:clone"),
+	// Answer an extension_ui_request (write extension_ui_response to the engine).
+	// Payload is opaque here — the typed shape lives in the renderer's env.d.ts.
+	respondExtensionUi: (response: Record<string, unknown>) =>
+		ipcRenderer.invoke("pi:respondExtensionUi", response),
 	abort: () => ipcRenderer.invoke("pi:abort"),
 	compact: (instructions?: string) => ipcRenderer.invoke("pi:compact", instructions),
 	// Rename the active session (pi setSessionName).
