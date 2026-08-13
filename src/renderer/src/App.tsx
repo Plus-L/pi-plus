@@ -48,6 +48,7 @@ import {
 } from "./components/WorkingIndicator";
 import { InitializingIndicator } from "./components/InitializingIndicator";
 import { TurnActivityIndicatorMemo } from "./components/TurnActivityIndicator";
+import { ForkPicker } from "./components/ForkPicker";
 import { setLang, type Lang } from "./i18n";
 
 const CWD_KEY = "pi-plus:cwd";
@@ -190,6 +191,11 @@ export default function App(): React.JSX.Element {
 	const [modelPickerOpen, setModelPickerOpen] = useState(false);
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [settingsSection, setSettingsSection] = useState<string>("general");
+	// Fork picker dialog (open from the Branches surface or /fork).
+	const [forkPickerOpen, setForkPickerOpen] = useState(false);
+	// Bumped to force the Branches surface to re-fetch its tree (after a
+	// fork/clone lands, or after a turn settles, so the tree stays live).
+	const [branchRefreshKey, setBranchRefreshKey] = useState(0);
 
 	const [leftCollapsed, setLeftCollapsed] = useState(false);
 	const [rightCollapsed, setRightCollapsed] = useState(true);
@@ -990,6 +996,61 @@ export default function App(): React.JSX.Element {
 		setRightCollapsed(false);
 	}, []);
 
+	// Open (or focus) the Branches surface. Stable so the BranchesSurface props
+	// stay referentially stable and skip re-render during streaming.
+	// Stable open-fork-picker for the Branches surface.
+	const openForkPicker = useCallback(() => setForkPickerOpen(true), []);
+
+	/** Clone the current branch (pi clone). After it lands the engine is on a
+	 *  duplicate branch; refresh the tree + sessions so the UI reflects it. */
+	const handleClone = useCallback(async () => {
+		try {
+			const r = await window.pi?.clone();
+			if (r?.cancelled) return;
+			await refreshSessions();
+			setBranchRefreshKey((k) => k + 1);
+		} catch (e) {
+			setEngineError(e instanceof Error ? e.message : String(e));
+		}
+	}, [refreshSessions]);
+
+	/** Fork from a chosen message (pi fork). pivots the session onto a new
+	 *  branch and returns a continuation prompt. Returns the raw pi result so
+	 *  the ForkPicker can pre-fill the composer / handle cancellation. */
+	const handleFork = useCallback(
+		async (
+			entryId: string,
+		): Promise<{ text: string; cancelled: boolean } | null> => {
+			try {
+				const r = await window.pi?.fork(entryId);
+				if (!r) return null;
+				if (!r.cancelled) {
+					// The session pivoted onto a new branch; rebuild the transcript
+					// from the (now-truncated) message history and refresh the tree.
+					const id = activeTab?.id;
+					if (id) {
+						try {
+							const msgs = (await window.pi?.getMessages()) as unknown[];
+							if (msgs)
+								patchTab(id, {
+									transcript: buildTranscriptFromMessages(msgs),
+								});
+						} catch {
+							/* ignore — tree refresh still reflects the pivot */
+						}
+					}
+					await refreshSessions();
+					setBranchRefreshKey((k) => k + 1);
+				}
+				return r;
+			} catch (e) {
+				setEngineError(e instanceof Error ? e.message : String(e));
+				return null;
+			}
+		},
+		[activeTab?.id, refreshSessions],
+	);
+
 	// ------------------------------------------------------------------
 	// Render
 	// ------------------------------------------------------------------
@@ -1286,6 +1347,9 @@ export default function App(): React.JSX.Element {
 						onAddSurface={addRightSurface}
 						status={agentStatus}
 						diffWrap={diffWrap}
+						onClone={handleClone}
+						onFork={openForkPicker}
+						branchRefreshKey={branchRefreshKey}
 					/>
 				</ResizablePanel>
 			</div>
@@ -1319,6 +1383,17 @@ export default function App(): React.JSX.Element {
 				thinkingLevel={thinkingLevel}
 				onThinkingChange={handleThinkingChange}
 				thinkingLevels={thinkingLevels}
+			/>
+
+			{/* Fork picker dialog — branch from any past message */}
+			<ForkPicker
+				open={forkPickerOpen}
+				onClose={() => setForkPickerOpen(false)}
+				onFork={handleFork}
+				onPrefill={(text) => {
+					// Seed the active tab's input so the Composer picks it up.
+					if (activeTab) patchTab(activeTab.id, { input: text });
+				}}
 			/>
 
 			{/* Settings overlay */}

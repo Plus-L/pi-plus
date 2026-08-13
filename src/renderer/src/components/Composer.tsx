@@ -92,6 +92,19 @@ export function Composer({
 	// once on blur so unsent text survives a tab switch.
 	const [draft, setDraft] = useState(value);
 	const canSend = draft.trim().length > 0 && !disabled;
+	const editorRef = useRef<HTMLTextAreaElement>(null);
+
+	// Pick up an external seed change (e.g. a fork's continuation prompt set
+	// on the tab's input). Only adopt it when the editor isn't focused — so
+	// mid-typing edits are never clobbered — and it actually differs. This is
+	// the one channel (besides the mount seed) through which App writes here.
+	useEffect(() => {
+		if (value === draft) return;
+		const focused =
+			document.activeElement === editorRef.current;
+		if (!focused) setDraft(value);
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- draft is intentionally read once per value change
+	}, [value]);
 
 	// Image attachments live here (local) so attaching re-renders only this
 	// Composer — never the app shell. Cleared on send alongside the draft.
@@ -369,6 +382,7 @@ export function Composer({
 
 					{/* Prompt editor */}
 					<textarea
+						ref={editorRef}
 						value={draft}
 						onChange={(e) => setDraft(e.target.value)}
 						onBlur={handleBlur}

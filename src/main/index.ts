@@ -345,6 +345,13 @@ app.whenReady().then(() => {
 	ipcMain.handle("pi:setFollowUpMode", (_e, mode: "all" | "one-at-a-time") =>
 		client?.setFollowUpMode(mode),
 	);
+	// Session branching: the session's entry tree (with current leaf id),
+	// the forkable message list, and the fork/clone operations. fork pivots
+	// the session in place onto a new branch; clone duplicates the current.
+	ipcMain.handle("pi:getTree", () => client?.getTree());
+	ipcMain.handle("pi:getForkMessages", () => client?.getForkMessages());
+	ipcMain.handle("pi:fork", (_e, entryId: string) => client?.fork(entryId));
+	ipcMain.handle("pi:clone", () => client?.clone());
 	ipcMain.handle("pi:abort", () => client?.abort());
 	// Manual compaction: summarize the history to free context on demand.
 	// Pairs with the auto-compaction toggle and the in-thread compaction

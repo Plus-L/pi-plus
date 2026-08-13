@@ -25,6 +25,11 @@ const api = {
 		ipcRenderer.invoke("pi:setSteeringMode", mode),
 	setFollowUpMode: (mode: "all" | "one-at-a-time") =>
 		ipcRenderer.invoke("pi:setFollowUpMode", mode),
+	// Session branching — render the entry tree + operate on branches.
+	getTree: () => ipcRenderer.invoke("pi:getTree"),
+	getForkMessages: () => ipcRenderer.invoke("pi:getForkMessages"),
+	fork: (entryId: string) => ipcRenderer.invoke("pi:fork", entryId),
+	clone: () => ipcRenderer.invoke("pi:clone"),
 	abort: () => ipcRenderer.invoke("pi:abort"),
 	compact: (instructions?: string) => ipcRenderer.invoke("pi:compact", instructions),
 	// Rename the active session (pi setSessionName).

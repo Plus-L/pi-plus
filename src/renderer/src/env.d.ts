@@ -12,6 +12,33 @@ export interface SessionInfo {
 	messageCount?: number;
 }
 
+/** A loose session entry (renderer-isolated from pi-core's SessionEntry).
+ *  Only the fields the branch tree needs to render are typed. */
+export interface SessionEntry {
+	type: string;
+	id: string;
+	parentId: string | null;
+	timestamp: string;
+	// message entries carry the AgentMessage (loosely typed here)
+	message?: {
+		role?: string;
+		content?: unknown;
+	};
+	// compaction / branch_summary
+	summary?: string;
+	// thinking_level_change / model_change
+	thinkingLevel?: string;
+	provider?: string;
+	modelId?: string;
+}
+
+/** Renderer-isolated SessionTreeNode (mirrors pi-core's SessionTreeNode). */
+export interface SessionTreeNode {
+	entry: SessionEntry;
+	children: SessionTreeNode[];
+	label?: string;
+}
+
 export interface AvailableModel {
 	provider: string;
 	id: string;
@@ -105,6 +132,12 @@ export interface PiDockApi {
 	followUp: (message: string, images?: ImageContent[]) => Promise<unknown>;
 	setSteeringMode: (mode: "all" | "one-at-a-time") => Promise<unknown>;
 	setFollowUpMode: (mode: "all" | "one-at-a-time") => Promise<unknown>;
+	// Session branching. The entry tree mirrors pi's SessionTreeNode but is
+	// renderer-isolated (loosely typed entry) so the UI never imports pi-core.
+	getTree: () => Promise<{ tree: SessionTreeNode[]; leafId: string | null }>;
+	getForkMessages: () => Promise<Array<{ entryId: string; text: string }>>;
+	fork: (entryId: string) => Promise<{ text: string; cancelled: boolean }>;
+	clone: () => Promise<{ cancelled: boolean }>;
 	abort: () => Promise<unknown>;
 	compact: (instructions?: string) => Promise<unknown>;
 	// Rename the session bound to the active client. Void on success.
