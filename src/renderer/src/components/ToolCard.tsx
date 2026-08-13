@@ -10,6 +10,7 @@ import {
 	IconLoader2,
 } from "@tabler/icons-react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { EASE_OUT } from "../motionTokens";
 import type { UiBlock } from "../transcript";
 
 type ToolBlock = Extract<UiBlock, { kind: "tool" }>;
@@ -140,7 +141,7 @@ export function ToolCard({ tool, onOpenDiff }: Props): React.JSX.Element {
 							initial={reduce ? false : { height: 0, opacity: 0 }}
 							animate={{ height: "auto", opacity: 1 }}
 							exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
-							transition={{ duration: reduce ? 0 : 0.15, ease: [0.16, 1, 0.3, 1] }}
+							transition={{ duration: reduce ? 0 : 0.15, ease: EASE_OUT }}
 						className="max-h-72 overflow-auto border-t border-ink-700/60 bg-ink-950/60 px-3 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-ink-400"
 					>
 						{output}

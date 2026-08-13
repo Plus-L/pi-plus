@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { EASE_OUT } from "../motionTokens";
 import { IconChevronDown, IconCheck } from "@tabler/icons-react";
 
 /**
@@ -209,7 +210,7 @@ export function FontFamilyPicker({
 							animate={{ opacity: 1, y: 0 }}
 							exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
 							transition={
-								reduce ? { duration: 0 } : { duration: 0.14, ease: [0.16, 1, 0.3, 1] }
+								reduce ? { duration: 0 } : { duration: 0.14, ease: EASE_OUT }
 							}
 							className="absolute right-0 z-50 mt-1 w-64 rounded-md border border-ink-700 bg-ink-900 shadow-[0_8px_32px_rgba(0,0,0,0.3)]"
 						>

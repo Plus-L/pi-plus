@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from "motion/react";
+import { EASE_OUT } from "../motionTokens";
 
 /**
  * Shared brand hero for the two empty states: the home page (no session) and
@@ -37,7 +38,7 @@ function PiWord(): React.JSX.Element {
 				transition={
 					reduce
 						? { duration: 0 }
-						: { duration: 0.5, delay: 0.12, ease: [0.16, 1, 0.3, 1] }
+						: { duration: 0.5, delay: 0.12, ease: EASE_OUT }
 				}
 				className="inline-block bg-gradient-to-r from-accent-200 via-accent-400 to-accent-600 bg-clip-text font-bold text-transparent"
 			>

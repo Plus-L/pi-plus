@@ -14,6 +14,7 @@ import {
 	IconChartBar,
 } from "@tabler/icons-react";
 import { motion, useReducedMotion } from "motion/react";
+import { SPRINGS, EASE_OUT } from "../motionTokens";
 import { useEscapeClose } from "./useEscapeClose";
 import { THEMES, type ThemeId } from "../themes";
 import {
@@ -702,7 +703,7 @@ export function SettingsOverlay({
 				transition={
 					reduce
 						? { duration: 0 }
-						: { type: "spring", stiffness: 420, damping: 36, mass: 0.9 }
+						: SPRINGS.glide
 				}
 				className="m-auto flex h-[80%] w-[85%] max-w-[900px] overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
 				onClick={(e) => e.stopPropagation()}
@@ -789,7 +790,7 @@ export function SettingsOverlay({
 						key={activeSection.id}
 						initial={reduce ? false : { opacity: 0, x: 8 }}
 						animate={{ opacity: 1, x: 0 }}
-						transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+						transition={{ duration: 0.18, ease: EASE_OUT }}
 					>
 						<SectionContent
 							id={activeSection.id}

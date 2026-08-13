@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 import {
 	IconAlertTriangle,
 	IconCircleCheck,
@@ -118,7 +119,7 @@ function RequestModal({
 				transition={
 					reduce
 						? { duration: 0 }
-						: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+						: SPRINGS.pop
 				}
 				className="flex max-h-[80vh] w-[460px] max-w-[90vw] flex-col overflow-hidden rounded-[12px] border border-ink-700 bg-ink-900 shadow-[0_8px_32px_rgba(0,0,0,0.3)]"
 				onClick={(e) => e.stopPropagation()}
@@ -358,7 +359,7 @@ function ToastItem({
 			initial={reduce ? false : { opacity: 0, x: 24 }}
 			animate={{ opacity: 1, x: 0 }}
 			exit={reduce ? { opacity: 0 } : { opacity: 0, x: 24 }}
-			transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }}
+			transition={reduce ? { duration: 0 } : SPRINGS.glide}
 			className={`pointer-events-auto flex max-w-[320px] items-start gap-2 rounded-[8px] border bg-ink-900 px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.3)] ${tint}`}
 			role={toast.notifyType === "error" ? "alert" : "status"}
 		>

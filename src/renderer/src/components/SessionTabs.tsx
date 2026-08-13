@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { IconPlus, IconX } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 
 export interface SessionTabItem {
 	id: string;
@@ -123,11 +124,7 @@ export function SessionTabs({
 							<motion.span
 								layoutId="session-tab-accent"
 								className="absolute inset-x-0 top-0 h-[2px] bg-accent-400"
-								transition={{
-									type: "spring",
-									stiffness: 520,
-									damping: 42,
-								}}
+								transition={SPRINGS.marker}
 							/>
 						))}
 					<span className="truncate">{truncate10(t.title)}</span>

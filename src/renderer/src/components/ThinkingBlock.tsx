@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { IconChevronRight, IconBrain } from "@tabler/icons-react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { EASE_OUT } from "../motionTokens";
 
 interface Props {
 	text: string;
@@ -41,7 +42,7 @@ export function ThinkingBlock({ text, active }: Props): React.JSX.Element {
 						initial={reduce ? false : { height: 0, opacity: 0 }}
 						animate={{ height: "auto", opacity: 1 }}
 						exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
-						transition={{ duration: reduce ? 0 : 0.18, ease: [0.16, 1, 0.3, 1] }}
+						transition={{ duration: reduce ? 0 : 0.18, ease: EASE_OUT }}
 						className="overflow-hidden"
 					>
 						<p className="pt-1 pb-0.5 text-[12px] leading-relaxed text-ink-500 italic">{text}</p>

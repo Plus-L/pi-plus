@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconArrowDown, IconX } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS, EASE_OUT } from "./motionTokens";
 import {
 	SessionSidebarMemo,
 	type SessionInfo,
@@ -1232,7 +1233,7 @@ export default function App(): React.JSX.Element {
 								initial={reduceMotion ? false : { opacity: 0, y: -8 }}
 								animate={{ opacity: 1, y: 0 }}
 								exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-								transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+								transition={{ duration: 0.2, ease: EASE_OUT }}
 								className="flex items-center gap-2 border-b border-err-500/40 bg-err-500/10 px-4 py-1.5 text-[12px] text-err-400"
 							>
 								<span className="min-w-0 flex-1 truncate">
@@ -1267,7 +1268,7 @@ export default function App(): React.JSX.Element {
 								onScroll={handleScroll}
 								initial={reduceMotion ? false : { opacity: 0, y: 8 }}
 								animate={{ opacity: 1, y: 0 }}
-								transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+								transition={{ duration: 0.22, ease: EASE_OUT }}
 							>
 								<div className="mx-auto max-w-[760px] px-4 py-6">
 									{groups.map((g, i) =>
@@ -1310,7 +1311,7 @@ export default function App(): React.JSX.Element {
 												className="pt-[14vh]"
 												initial={reduceMotion ? false : { opacity: 0, y: 8 }}
 												animate={{ opacity: 1, y: 0 }}
-												transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+												transition={{ duration: 0.22, ease: EASE_OUT }}
 											>
 												<EmptyHero compact>
 													{/* Compact usage dashboard — heatmap + headline tiles */}
@@ -1347,12 +1348,7 @@ export default function App(): React.JSX.Element {
 										transition={
 											reduceMotion
 												? { duration: 0 }
-												: {
-														type: "spring",
-														stiffness: 480,
-														damping: 36,
-														mass: 0.8,
-													}
+												: SPRINGS.pop
 										}
 										className="pointer-events-none absolute inset-x-0 bottom-44 z-30 flex justify-center"
 									>

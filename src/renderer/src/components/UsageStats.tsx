@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 import { IconCalendarStats, IconRefresh } from "@tabler/icons-react";
 import type {
 	UsageRange,
@@ -139,11 +140,7 @@ export function UsageStats({ compact, onOpenFull }: Props): React.JSX.Element {
 									<motion.span
 										layoutId="usage-range-pill"
 										className="absolute inset-0 rounded-[6px] bg-ink-700"
-										transition={{
-											type: "spring",
-											stiffness: 520,
-											damping: 42,
-										}}
+										transition={SPRINGS.marker}
 									/>
 								))}
 							<span className="relative">{RANGE_LABELS[r]}</span>

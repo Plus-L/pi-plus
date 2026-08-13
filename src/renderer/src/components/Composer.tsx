@@ -11,6 +11,7 @@ import {
 	IconRouteAltLeft,
 } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 import {
 	SlashCommandMenu,
 	filterCommands,
@@ -353,7 +354,7 @@ export function Composer({
 										transition={
 											reduce
 												? { duration: 0 }
-												: { type: "spring", stiffness: 480, damping: 32 }
+												: SPRINGS.chip
 										}
 										className="inline-flex h-9 items-center gap-1.5 overflow-hidden rounded-[8px] border border-ink-700 bg-ink-800/80 py-1 pl-1 pr-1.5"
 										title={a.name}
@@ -496,12 +497,7 @@ export function Composer({
 									transition={
 										reduce
 											? { duration: 0 }
-											: {
-													type: "spring",
-													stiffness: 420,
-													damping: 34,
-													mass: 0.9,
-												}
+											: SPRINGS.glide
 									}
 									style={{
 										left: projectPos.left,

@@ -7,6 +7,7 @@ import {
 	IconCheck,
 } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 import { useEscapeClose } from "./useEscapeClose";
 import { Select } from "./Select";
 
@@ -131,7 +132,7 @@ function ModelPickerDialog({
 				transition={
 					reduce
 						? { duration: 0 }
-						: { type: "spring", stiffness: 480, damping: 38, mass: 0.9 }
+						: SPRINGS.pop
 				}
 				className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
 				onClick={(e) => e.stopPropagation()}

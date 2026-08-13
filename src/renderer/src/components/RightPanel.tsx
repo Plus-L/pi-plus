@@ -1,5 +1,6 @@
 import { memo, useState, useRef, useEffect } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 import {
 	IconX,
 	IconFileDiff,
@@ -163,11 +164,7 @@ export const RightPanel = memo(function RightPanel({
 							<motion.span
 								layoutId="right-tab-accent"
 								className="absolute inset-x-0 bottom-0 h-[2px] bg-accent-500"
-								transition={{
-									type: "spring",
-									stiffness: 520,
-									damping: 42,
-								}}
+								transition={SPRINGS.marker}
 							/>
 						))}
 					<span className={t.id === active?.id ? "text-accent-400" : ""}>
@@ -206,7 +203,7 @@ export const RightPanel = memo(function RightPanel({
 								transition={
 									reduce
 										? { duration: 0 }
-										: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+										: SPRINGS.pop
 								}
 								style={{ transformOrigin: "100% 0" }}
 									className="surface-popover absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden py-1"

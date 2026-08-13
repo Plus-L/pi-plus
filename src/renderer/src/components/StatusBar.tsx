@@ -10,6 +10,7 @@ import {
 	IconDownload,
 } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 import { useEscapeClose } from "./useEscapeClose";
 import type { SessionStats } from "../env";
 
@@ -206,7 +207,7 @@ export function StatusBar({
 							transition={
 								reduce
 									? { duration: 0 }
-									: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+									: SPRINGS.pop
 							}
 							style={{ transformOrigin: "100% 100%" }}
 							className="absolute right-0 bottom-full mb-2 z-50 max-h-[70vh] w-72 overflow-y-auto rounded-[12px] border border-ink-700 bg-ink-900 p-1.5 shadow-[0_18px_44px_-18px_rgba(0,0,0,0.8),0_1px_0_rgba(255,255,255,0.04)_inset]"
@@ -300,7 +301,7 @@ function UsagePopup({
 			transition={
 				reduce
 					? { duration: 0 }
-					: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+					: SPRINGS.pop
 			}
 			style={{ transformOrigin: "0% 100%" }}
 			className="absolute left-0 bottom-full mb-2 z-50 w-[320px] rounded-[12px] border border-ink-700 bg-ink-900 p-2.5 shadow-[0_18px_44px_-18px_rgba(0,0,0,0.8),0_1px_0_rgba(255,255,255,0.04)_inset]"

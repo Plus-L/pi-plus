@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 import { IconMinimize, IconRefresh, IconStack2 } from "@tabler/icons-react";
 import { hasActivity, type TurnActivity } from "../transcript";
 
@@ -32,7 +33,7 @@ export function TurnActivityIndicator({ activity }: Props): React.JSX.Element | 
 			};
 	const transition = reduce
 		? { duration: 0 }
-		: { type: "spring" as const, stiffness: 480, damping: 34, mass: 0.7 };
+		: SPRINGS.chip;
 
 	return (
 		<div className="flex flex-wrap items-center gap-1.5">

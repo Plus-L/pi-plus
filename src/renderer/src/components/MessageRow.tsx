@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { EASE_OUT } from "../motionTokens";
 import { IconGitFork } from "@tabler/icons-react";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { ToolCard } from "./ToolCard";
@@ -53,7 +54,7 @@ export function MessageRow({
 		: {
 				initial: { opacity: 0, y: 12 },
 				animate: { opacity: 1, y: 0 },
-				transition: { duration: 0.4, ease: [0.16, 1, 0.3, 1] as const },
+				transition: { duration: 0.4, ease: EASE_OUT },
 			};
 
 	if (message.role === "user") {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { IconX, IconGitFork, IconSearch } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 import { useEscapeClose } from "./useEscapeClose";
 
 interface ForkMessage {
@@ -120,7 +121,7 @@ function ForkPickerDialog({
 				transition={
 					reduce
 						? { duration: 0 }
-						: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+						: SPRINGS.pop
 				}
 				className="flex max-h-[70vh] w-[480px] max-w-[90vw] flex-col overflow-hidden rounded-[12px] border border-ink-700 bg-ink-900 shadow-[0_8px_32px_rgba(0,0,0,0.3)]"
 				onClick={(e) => e.stopPropagation()}

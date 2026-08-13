@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 import type { RpcCommandInfo } from "../env";
 
 /** A command that opens a GUI action instead of inserting text. */
@@ -173,7 +174,7 @@ export function SlashCommandMenu({
 					transition={
 						reduce
 							? { duration: 0 }
-							: { type: "spring", stiffness: 420, damping: 34, mass: 0.9 }
+							: SPRINGS.glide
 					}
 					style={{ transformOrigin: "0 100%" }}
 					className="absolute inset-x-0 bottom-full mb-2 overflow-hidden rounded-[12px] border border-ink-700 bg-ink-900 shadow-[0_18px_44px_-18px_rgba(0,0,0,0.8),0_1px_0_rgba(255,255,255,0.04)_inset]"

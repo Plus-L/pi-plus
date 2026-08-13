@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconChevronDown, IconFolderOpen } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SPRINGS } from "../motionTokens";
 import { VSCodeIcon, CursorIcon } from "./brandIcons";
 
 interface Props {
@@ -126,7 +127,7 @@ export function OpenMenu({ cwd }: Props): React.JSX.Element {
 						transition={
 							reduce
 								? { duration: 0 }
-								: { type: "spring", stiffness: 480, damping: 36, mass: 0.8 }
+								: SPRINGS.pop
 						}
 						style={{ transformOrigin: "0 0" }}
 							className="surface-popover absolute top-full left-0 z-50 mt-1 w-48 overflow-hidden py-1"
