@@ -6,14 +6,16 @@ import { ThinkingBlock } from "./ThinkingBlock";
 import { ToolCard } from "./ToolCard";
 import { ChangedFilesCard } from "./ChangedFilesCard";
 import { Markdown } from "./Markdown";
-import type { RenderGroup } from "../transcript";
+import { canForkBlock, type RenderGroup } from "../transcript";
 
 interface Props {
 	group: Extract<RenderGroup, { kind: "message" }>;
 	onOpenDiff: (path: string) => void;
-	/** Open the fork picker (branch from any past message). Shown as a
-	 *  hover action on settled assistant turns. Optional — omit to hide. */
-	onFork?: () => void;
+	/** Precise message-level fork: called with the message's persisted
+	 *  entryId when the hover affordance is activated. Only blocks passing
+	 *  canForkBlock (settled + stamped) render the affordance; the ForkPicker
+	 *  remains the fallback entry for anything without an entryId. */
+	onFork?: (entryId: string) => void;
 }
 
 /** Aggregate changed files from this group's edit/write tools. No add/del
@@ -85,14 +87,16 @@ export function MessageRow({
 			{message.text && (
 				<div className="group/turn mb-2 flex gap-3">
 					{/* fork action — hover-revealed on the row, before the role
-					    marker. Hidden while the turn is still streaming (forking a
-					    partial turn is confusing) and when onFork isn't wired. */}
-					{onFork && !message.streaming && (
+					    marker. Precise: forks directly FROM this message via its
+					    persisted entryId. Only rendered when the block passes
+					    canForkBlock (settled + stamped) and onFork is wired;
+					    unstamped/pending turns fall back to the ForkPicker. */}
+					{onFork && canForkBlock(message) && (
 						<button
-							onClick={onFork}
+							onClick={() => onFork(message.entryId!)}
 							className="mt-0.5 h-5 w-5 shrink-0 rounded-md border border-ink-700/60 bg-ink-800/60 text-ink-500 opacity-0 transition-all duration-150 hover:border-accent-500/50 hover:text-accent-300 focus-visible:opacity-100 group-hover/turn:opacity-100"
-							title="Fork from a previous message"
-							aria-label="Fork from a previous message"
+							title="Fork the conversation from this message"
+							aria-label="Fork from this message"
 						>
 							<IconGitFork size={12} className="mx-auto" />
 						</button>

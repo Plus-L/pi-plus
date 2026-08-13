@@ -14,6 +14,7 @@ import {
 import {
 	applyTranscriptEvent,
 	buildTranscriptFromEntries,
+	canForkBlock,
 	createTranscriptState,
 } from "../src/renderer/src/transcript.ts";
 import type { SessionEntry } from "../src/renderer/src/env";
@@ -213,8 +214,57 @@ function run(): void {
 	assert.equal(unrelated.blocks.length, 1);
 	assert.notEqual(unrelated.blocks[0], beforeRefs[0]);
 
+	// --- entryId → precise-fork gate (canForkBlock). Both entryId sources
+	//     must yield forkable blocks; non-candidates must be rejected.
+	// Rebuild path: entries carry ids → settled blocks are forkable.
+	assert.equal(
+		canForkBlock(after.blocks[0]),
+		true,
+		"rebuilt settled block with entryId is forkable",
+	);
+	// Live path: entry_appended stamps → forkable.
+	assert.equal(
+		canForkBlock(live.blocks[0]),
+		true,
+		"live block stamped by entry_appended is forkable",
+	);
+	// Live path before the stamp arrives → NOT forkable (nothing to fork from).
+	let pendingState = createTranscriptState();
+	pendingState = applyTranscriptEvent(
+		pendingState,
+		{
+			type: "message_start",
+			message: { role: "user", content: [{ type: "text", text: "x" }] },
+		} as unknown as Ev,
+	);
+	assert.equal(
+		canForkBlock(pendingState.blocks[0]),
+		false,
+		"un-stamped pending block is not forkable",
+	);
+	// Optimistic pending flag alone also blocks (belt + braces with the stamp).
+	const optimistic = { ...after.blocks[0], pending: true };
+	assert.equal(
+		canForkBlock(optimistic),
+		false,
+		"pending:true block is not forkable even when stamped",
+	);
+	// Streaming block is not forkable (partial turn).
+	const streaming = { ...after.blocks[0], streaming: true };
+	assert.equal(
+		canForkBlock(streaming),
+		false,
+		"streaming block is not forkable",
+	);
+	// Tool blocks are never fork candidates.
+	assert.equal(
+		canForkBlock({ kind: "tool", toolName: "bash", status: "done", parentIndex: null }),
+		false,
+		"tool block is not forkable",
+	);
+
 	console.log(
-		"✓ session-entries: path walk, compaction rule, incremental fork rebuild (refs stable)",
+		"✓ session-entries: path walk, compaction rule, incremental fork rebuild, fork gate",
 	);
 }
 

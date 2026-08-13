@@ -1161,7 +1161,19 @@ export default function App(): React.JSX.Element {
 				return null;
 			}
 		},
-		[activeTab?.id, refreshSessions],
+			[activeTab?.id, refreshSessions],
+	);
+
+	// Precise message-level fork: the hover affordance passes the message's
+	// entryId straight to handleFork (fork + incremental prefix-preserving
+	// rebuild + refreshes). Stable callback — memoized rows must not re-render
+	// on streaming; MessageRow's canForkBlock gate decides per block whether
+	// the affordance renders at all.
+	const forkFromMessage = useCallback(
+		(entryId: string) => {
+			void handleFork(entryId);
+		},
+		[handleFork],
 	);
 
 	// ------------------------------------------------------------------
@@ -1296,7 +1308,9 @@ export default function App(): React.JSX.Element {
 												key={`m-${i}`}
 												group={g}
 												onOpenDiff={openDiff}
-												onFork={engineReady && !running ? openForkPicker : undefined}
+												onFork={
+													engineReady && !running ? forkFromMessage : undefined
+												}
 											/>
 										) : (
 											<ToolCardMemo

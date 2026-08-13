@@ -561,6 +561,20 @@ export function buildTranscript(
 	return state;
 }
 
+/** True when this block can be forked FROM directly (message-level precise
+ *  fork): it's a message, carries its persisted entryId, and has settled —
+ *  pending (optimistic, not yet persisted) and mid-stream blocks have no
+ *  stable entry to fork from. Shared by the MessageRow hover affordance and
+ *  the runnable check so the gate can't drift from the UI. */
+export function canForkBlock(block: UiBlock): boolean {
+	return (
+		block.kind === "message" &&
+		block.entryId !== undefined &&
+		!block.streaming &&
+		block.pending !== true
+	);
+}
+
 // ---------------------------------------------------------------------------
 // Render grouping: flat append-only stream -> message groups with their tools
 // ---------------------------------------------------------------------------
