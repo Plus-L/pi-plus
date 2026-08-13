@@ -21,6 +21,11 @@ const api = {
 	followUp: (message: string) => ipcRenderer.invoke("pi:followUp", message),
 	abort: () => ipcRenderer.invoke("pi:abort"),
 	compact: (instructions?: string) => ipcRenderer.invoke("pi:compact", instructions),
+	// Rename the active session (pi setSessionName).
+	setSessionName: (name: string) => ipcRenderer.invoke("pi:setSessionName", name),
+	// Export the active session to HTML; main opens a save dialog and returns
+	// { path } on success or null if the user cancelled.
+	exportHtml: () => ipcRenderer.invoke("pi:exportHtml"),
 	newSession: () => ipcRenderer.invoke("pi:newSession"),
 	getState: () => ipcRenderer.invoke("pi:getState"),
 	getMessages: () => ipcRenderer.invoke("pi:getMessages"),

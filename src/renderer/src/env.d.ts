@@ -105,6 +105,11 @@ export interface PiDockApi {
 	followUp: (message: string) => Promise<unknown>;
 	abort: () => Promise<unknown>;
 	compact: (instructions?: string) => Promise<unknown>;
+	// Rename the session bound to the active client. Void on success.
+	setSessionName: (name: string) => Promise<unknown>;
+	// Export the active session to HTML. Returns the written { path } or null
+	// when the user cancels the native save dialog.
+	exportHtml: () => Promise<{ path: string } | null>;
 	newSession: () => Promise<unknown>;
 	getState: () => Promise<unknown>;
 	getMessages: () => Promise<unknown>;

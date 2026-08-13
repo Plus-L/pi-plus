@@ -338,6 +338,31 @@ app.whenReady().then(() => {
 	ipcMain.handle("pi:compact", (_e, instructions?: string) =>
 		client?.compact(instructions),
 	);
+	// Rename the session bound to the active client (its current session).
+	// Only the active session is renameable via RPC; session_info_changed /
+	// refreshSessions propagate the new name to the sidebar + tab strip.
+	ipcMain.handle("pi:setSessionName", (_e, name: string) =>
+		client?.setSessionName(name),
+	);
+	// Export the active session to a self-contained HTML file. We resolve a
+	// user-picked save path here (renderer can't open native save dialogs),
+	// then let pi write it. Falls back to default if the user cancels.
+	ipcMain.handle("pi:exportHtml", async () => {
+		if (!client) return null;
+		// showSaveDialog has two overloads — (options) and (window, options) —
+		// and accepts no `undefined` for the window, so branch on focus.
+		const focused = BrowserWindow.getFocusedWindow();
+		const opts: Electron.SaveDialogOptions = {
+			title: "Export session",
+			defaultPath: "session.html",
+			filters: [{ name: "HTML", extensions: ["html"] }],
+		};
+		const res = focused
+			? await dialog.showSaveDialog(focused, opts)
+			: await dialog.showSaveDialog(opts);
+		if (res.canceled || !res.filePath) return null;
+		return client.exportHtml(res.filePath);
+	});
 	ipcMain.handle("pi:newSession", () => client?.newSession());
 	ipcMain.handle("pi:getState", () => client?.getState());
 	ipcMain.handle("pi:getMessages", () => client?.getMessages());

@@ -805,6 +805,36 @@ export default function App(): React.JSX.Element {
 		});
 	}
 
+	/** Rename the active session (pi setSessionName). Refreshes sessions so the
+	 *  sidebar + tab strip pick up the new name. */
+	async function handleRenameSession(name: string): Promise<void> {
+		const trimmed = name.trim();
+		if (!trimmed) return;
+		const id = activeTab?.id;
+		try {
+			await window.pi?.setSessionName(trimmed);
+			// Optimistically update the active tab title; refreshSessions syncs
+			// the sidebar and corrects any drift.
+			if (id) patchTab(id, { title: trimmed });
+			await refreshSessions();
+		} catch (e) {
+			setEngineError(e instanceof Error ? e.message : String(e));
+		}
+	}
+
+	/** Export the active session to a self-contained HTML file. Main opens a
+	 *  native save dialog; null return = user cancelled (silent, not an error). */
+	async function handleExportSession(): Promise<void> {
+		try {
+			const r = await window.pi?.exportHtml();
+			// null = cancelled; a path = success. Surface nothing on cancel.
+			if (r === undefined) return;
+			if (r === null) return;
+		} catch (e) {
+			setEngineError(e instanceof Error ? e.message : String(e));
+		}
+	}
+
 	function handleInputChange(value: string): void {
 		if (!activeTab) return;
 		patchTab(activeTab.id, { input: value });
@@ -941,6 +971,7 @@ export default function App(): React.JSX.Element {
 	const tabItems: SessionTabItem[] = tabs.map((t) => ({
 		id: t.id,
 		title: t.title,
+		hasSession: t.sessionPath !== null,
 	}));
 
 	return (
@@ -994,6 +1025,13 @@ export default function App(): React.JSX.Element {
 						}}
 						onClose={closeTab}
 						onCloseBatch={closeTabs}
+						onRename={(id, name) => {
+							// setSessionName renames the active client session, so swap to
+							// the target tab's engine first (it owns that session).
+							void activateTabEngine(id).then(() =>
+								handleRenameSession(name),
+							);
+						}}
 						onNew={() => void handleNewSession()}
 					/>
 
@@ -1222,6 +1260,7 @@ export default function App(): React.JSX.Element {
 				onRetry={handleRetry}
 				onCompact={handleCompact}
 				canCompact={engineReady && !running}
+				onExport={engineReady ? handleExportSession : undefined}
 				shortcuts={[
 					{ keys: `${mod}N`, label: "New session" },
 					{ keys: `${mod}P`, label: "Open model picker" },

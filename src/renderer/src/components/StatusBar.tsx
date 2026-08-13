@@ -7,6 +7,7 @@ import {
 	IconHelpCircle,
 	IconChartBar,
 	IconMinimize,
+	IconDownload,
 } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEscapeClose } from "./useEscapeClose";
@@ -31,6 +32,8 @@ interface Props {
 	onCompact?: () => void;
 	/** False while a turn is running (compact would race it) or engine not ready. */
 	canCompact?: boolean;
+	/** Export the active session to a self-contained HTML file. */
+	onExport?: () => void;
 	/** Shortcut hints shown in the help popup, e.g. [{ keys: "⌘N", label: "New session" }]. */
 	shortcuts: ShortcutHint[];
 }
@@ -51,6 +54,7 @@ export function StatusBar({
 	onRetry,
 	onCompact,
 	canCompact = false,
+	onExport,
 	shortcuts,
 }: Props): React.JSX.Element {
 	const over90 = contextUsage !== null && contextUsage > 90;
@@ -161,6 +165,7 @@ export function StatusBar({
 							stats={sessionStats ?? null}
 							contextPercent={contextUsage}
 							reduce={reduce}
+							onExport={onExport}
 						/>
 					)}
 				</AnimatePresence>
@@ -272,10 +277,12 @@ function UsagePopup({
 	stats,
 	contextPercent,
 	reduce,
+	onExport,
 }: {
 	stats: SessionStats | null;
 	contextPercent: number | null;
 	reduce: boolean | null;
+	onExport?: () => void;
 }): React.JSX.Element {
 	const tokens = stats?.tokens;
 	const ctx = stats?.contextUsage;
@@ -400,6 +407,20 @@ function UsagePopup({
 					</span>
 				</div>
 			) : null}
+
+			{/* Export to HTML — a self-contained shareable artifact. Native save
+			    dialog opens in main; surfaced here as the session-level action. */}
+			{onExport && (
+				<button
+					type="button"
+					onClick={onExport}
+					className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-[8px] border border-ink-700 bg-ink-850 px-2.5 py-2 text-[12px] text-ink-200 transition-colors hover:border-ink-600 hover:bg-ink-800 active:scale-[0.99]"
+					title="Export this session to a self-contained HTML file"
+				>
+					<IconDownload size={13} className="shrink-0 text-ink-400" />
+					Export session as HTML
+				</button>
+			)}
 		</motion.div>
 	);
 }
