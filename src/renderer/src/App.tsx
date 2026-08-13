@@ -156,6 +156,13 @@ export default function App(): React.JSX.Element {
 	// read-back for auto-retry; if pi ever adds one, load it in refreshModels.
 	const [autoCompaction, setAutoCompaction] = useState(true);
 	const [autoRetry, setAutoRetry] = useState(true);
+	// Steer/follow-up queue modes (read back from session state; default all).
+	const [steeringMode, setSteeringMode] = useState<"all" | "one-at-a-time">(
+		"all",
+	);
+	const [followUpMode, setFollowUpMode] = useState<"all" | "one-at-a-time">(
+		"all",
+	);
 	// Per-provider auth status from `pi auth check` (read-only; the full /login
 	// flow is interactive-only and not reachable via RPC).
 	const [authStatus, setAuthStatus] = useState<
@@ -359,12 +366,16 @@ export default function App(): React.JSX.Element {
 				model?: { provider?: string; id?: string };
 				thinkingLevel?: string;
 				autoCompactionEnabled?: boolean;
+				steeringMode?: "all" | "one-at-a-time";
+				followUpMode?: "all" | "one-at-a-time";
 			} | null;
 			if (st?.model?.provider && st.model.id)
 				setModel(`${st.model.provider}/${st.model.id}`);
 			if (st?.thinkingLevel) setThinkingLevel(st.thinkingLevel);
 			if (typeof st?.autoCompactionEnabled === "boolean")
 				setAutoCompaction(st.autoCompactionEnabled);
+			if (st?.steeringMode) setSteeringMode(st.steeringMode);
+			if (st?.followUpMode) setFollowUpMode(st.followUpMode);
 		} catch {
 			/* ignore */
 		}
@@ -796,6 +807,17 @@ export default function App(): React.JSX.Element {
 		void window.pi.abort();
 	}
 
+	/** Steer the agent mid-turn — inject guidance while the current turn is
+	 *  still running, without interrupting it (pi steer). Distinct from prompt
+	 *  (which would error on a busy engine). The queued count surfaces via the
+	 *  turn-activity "queued" chip from queue_update events. */
+	function handleSteer(text: string, images?: ImageContent[]): void {
+		if (!text || engineStatus !== "connected" || !running) return;
+		void window.pi?.steer(text, images).catch((e: unknown) => {
+			setEngineError(e instanceof Error ? e.message : String(e));
+		});
+	}
+
 	/** Manually compact the active session's context (pi compact()). The
 	 *  compaction_start/end events drive the in-thread "Compacting context"
 	 *  activity chip, so the user sees the work the button kicked off. */
@@ -882,6 +904,20 @@ export default function App(): React.JSX.Element {
 	function handleToggleRetry(enabled: boolean): void {
 		setAutoRetry(enabled);
 		void window.pi.setAutoRetry(enabled).catch(() => {
+			/* ignore */
+		});
+	}
+
+	function handleSetSteeringMode(mode: "all" | "one-at-a-time"): void {
+		setSteeringMode(mode);
+		void window.pi?.setSteeringMode(mode).catch(() => {
+			/* ignore */
+		});
+	}
+
+	function handleSetFollowUpMode(mode: "all" | "one-at-a-time"): void {
+		setFollowUpMode(mode);
+		void window.pi?.setFollowUpMode(mode).catch(() => {
 			/* ignore */
 		});
 	}
@@ -1192,6 +1228,7 @@ export default function App(): React.JSX.Element {
 									onQuit={() => window.pi?.closeWindow()}
 									onReload={() => void handleReload()}
 									onSend={handleSend}
+									onSteer={handleSteer}
 									running={running}
 									onStop={handleStop}
 									disabled={!engineReady}
@@ -1222,6 +1259,7 @@ export default function App(): React.JSX.Element {
 								onQuit={() => window.pi?.closeWindow()}
 								onReload={() => void handleReload()}
 								onSend={handleSend}
+								onSteer={handleSteer}
 								running={running}
 								onStop={handleStop}
 								disabled={!engineReady}
@@ -1300,6 +1338,10 @@ export default function App(): React.JSX.Element {
 						onToggleCompaction={handleToggleCompaction}
 						autoRetry={autoRetry}
 						onToggleRetry={handleToggleRetry}
+						steeringOneAtATime={steeringMode === "one-at-a-time"}
+						onSteeringModeChange={(one) => handleSetSteeringMode(one ? "one-at-a-time" : "all")}
+						followUpOneAtATime={followUpMode === "one-at-a-time"}
+						onFollowUpModeChange={(one) => handleSetFollowUpMode(one ? "one-at-a-time" : "all")}
 						authStatus={authStatus}
 						onRefreshAuth={refreshAuth}
 						diffWrap={diffWrap}

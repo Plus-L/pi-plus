@@ -52,6 +52,12 @@ interface Props {
 	onToggleCompaction: (enabled: boolean) => void;
 	autoRetry: boolean;
 	onToggleRetry: (enabled: boolean) => void;
+	/** Steer queue mode. true = "one-at-a-time" (only first queued steer runs),
+	 *  false = "all". */
+	steeringOneAtATime: boolean;
+	onSteeringModeChange: (oneAtATime: boolean) => void;
+	followUpOneAtATime: boolean;
+	onFollowUpModeChange: (oneAtATime: boolean) => void;
 	authStatus: Record<string, "ready" | "not_ready" | "invalid">;
 	onRefreshAuth: () => void;
 	diffWrap: boolean;
@@ -178,6 +184,10 @@ function SectionContent({
 	onToggleCompaction,
 	autoRetry,
 	onToggleRetry,
+	steeringOneAtATime,
+	onSteeringModeChange,
+	followUpOneAtATime,
+	onFollowUpModeChange,
 	authStatus,
 	onRefreshAuth,
 	diffWrap,
@@ -206,6 +216,12 @@ function SectionContent({
 	onToggleCompaction: (enabled: boolean) => void;
 	autoRetry: boolean;
 	onToggleRetry: (enabled: boolean) => void;
+	/** Steer queue mode. true = "one-at-a-time" (only first queued steer runs),
+	 *  false = "all". */
+	steeringOneAtATime: boolean;
+	onSteeringModeChange: (oneAtATime: boolean) => void;
+	followUpOneAtATime: boolean;
+	onFollowUpModeChange: (oneAtATime: boolean) => void;
 	authStatus: Record<string, "ready" | "not_ready" | "invalid">;
 	onRefreshAuth: () => void;
 	diffWrap: boolean;
@@ -390,6 +406,34 @@ function SectionContent({
 							checked={autoRetry}
 							onChange={onToggleRetry}
 							aria-label={t("auto_retry")}
+						/>
+					</div>
+					<div className={row}>
+						<div>
+							<div className={label}>Steer one at a time</div>
+							<div className={desc}>
+								When on, only the first mid-run steer runs each turn; the rest
+								are drained. Off = every queued steer is applied.
+							</div>
+						</div>
+						<Toggle
+							checked={steeringOneAtATime}
+							onChange={onSteeringModeChange}
+							aria-label="Steer one at a time"
+						/>
+					</div>
+					<div className={row}>
+						<div>
+							<div className={label}>Follow-up one at a time</div>
+							<div className={desc}>
+								When on, only the first follow-up message runs after this turn;
+								the rest queue. Off = all follow-ups run in sequence.
+							</div>
+						</div>
+						<Toggle
+							checked={followUpOneAtATime}
+							onChange={onFollowUpModeChange}
+							aria-label="Follow-up one at a time"
 						/>
 					</div>
 				</div>
@@ -609,6 +653,10 @@ export function SettingsOverlay({
 	onToggleCompaction,
 	autoRetry,
 	onToggleRetry,
+	steeringOneAtATime,
+	onSteeringModeChange,
+	followUpOneAtATime,
+	onFollowUpModeChange,
 	authStatus,
 	onRefreshAuth,
 	diffWrap,
@@ -757,6 +805,10 @@ export function SettingsOverlay({
 							onToggleCompaction={onToggleCompaction}
 							autoRetry={autoRetry}
 							onToggleRetry={onToggleRetry}
+							steeringOneAtATime={steeringOneAtATime}
+							onSteeringModeChange={onSteeringModeChange}
+							followUpOneAtATime={followUpOneAtATime}
+							onFollowUpModeChange={onFollowUpModeChange}
 							authStatus={authStatus}
 							onRefreshAuth={onRefreshAuth}
 							diffWrap={diffWrap}

@@ -101,8 +101,10 @@ export interface PiDockApi {
 	pathExists: (p: string) => Promise<boolean>;
 	getHomeDir: () => Promise<string>;
 	prompt: (message: string, images?: ImageContent[]) => Promise<unknown>;
-	steer: (message: string) => Promise<unknown>;
-	followUp: (message: string) => Promise<unknown>;
+	steer: (message: string, images?: ImageContent[]) => Promise<unknown>;
+	followUp: (message: string, images?: ImageContent[]) => Promise<unknown>;
+	setSteeringMode: (mode: "all" | "one-at-a-time") => Promise<unknown>;
+	setFollowUpMode: (mode: "all" | "one-at-a-time") => Promise<unknown>;
 	abort: () => Promise<unknown>;
 	compact: (instructions?: string) => Promise<unknown>;
 	// Rename the session bound to the active client. Void on success.

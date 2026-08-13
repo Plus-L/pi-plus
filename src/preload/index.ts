@@ -17,8 +17,14 @@ const api = {
 	getHomeDir: () => ipcRenderer.invoke("pi:getHomeDir"),
 	prompt: (message: string, images?: ImageContent[]) =>
 		ipcRenderer.invoke("pi:prompt", message, images),
-	steer: (message: string) => ipcRenderer.invoke("pi:steer", message),
-	followUp: (message: string) => ipcRenderer.invoke("pi:followUp", message),
+	steer: (message: string, images?: ImageContent[]) =>
+		ipcRenderer.invoke("pi:steer", message, images),
+	followUp: (message: string, images?: ImageContent[]) =>
+		ipcRenderer.invoke("pi:followUp", message, images),
+	setSteeringMode: (mode: "all" | "one-at-a-time") =>
+		ipcRenderer.invoke("pi:setSteeringMode", mode),
+	setFollowUpMode: (mode: "all" | "one-at-a-time") =>
+		ipcRenderer.invoke("pi:setFollowUpMode", mode),
 	abort: () => ipcRenderer.invoke("pi:abort"),
 	compact: (instructions?: string) => ipcRenderer.invoke("pi:compact", instructions),
 	// Rename the active session (pi setSessionName).

@@ -327,9 +327,23 @@ app.whenReady().then(() => {
 	ipcMain.handle("pi:prompt", (_e, message: string, images?: ImageContent[]) =>
 		client?.prompt(message, images),
 	);
-	ipcMain.handle("pi:steer", (_e, message: string) => client?.steer(message));
-	ipcMain.handle("pi:followUp", (_e, message: string) =>
-		client?.followUp(message),
+	ipcMain.handle(
+		"pi:steer",
+		(_e, message: string, images?: ImageContent[]) =>
+			client?.steer(message, images),
+	);
+	ipcMain.handle(
+		"pi:followUp",
+		(_e, message: string, images?: ImageContent[]) =>
+			client?.followUp(message, images),
+	);
+	// Steer/follow-up queue modes: "all" processes every queued message;
+	// "one-at-a-time" processes only the first then drains the rest.
+	ipcMain.handle("pi:setSteeringMode", (_e, mode: "all" | "one-at-a-time") =>
+		client?.setSteeringMode(mode),
+	);
+	ipcMain.handle("pi:setFollowUpMode", (_e, mode: "all" | "one-at-a-time") =>
+		client?.setFollowUpMode(mode),
 	);
 	ipcMain.handle("pi:abort", () => client?.abort());
 	// Manual compaction: summarize the history to free context on demand.

@@ -8,6 +8,7 @@ import {
 	IconFolder,
 	IconFolderOpen,
 	IconX,
+	IconRouteAltLeft,
 } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -50,6 +51,9 @@ interface Props {
 	/** Sends the prompt (Cmd/Ctrl+Enter or Send button). Images are optional
 	 *  accompaniments read from attachments; a non-empty text is still required. */
 	onSend: (text: string, images?: ImageContent[]) => void;
+	/** Queue a steering message mid-turn (pi steer) while `running` is true.
+	 *  Distinct from onSend (prompt), which errors on a busy engine. */
+	onSteer?: (text: string, images?: ImageContent[]) => void;
 	/** While true, the composer shows a stop button instead of send. */
 	running?: boolean;
 	onStop?: () => void;
@@ -77,6 +81,7 @@ export function Composer({
 	onQuit,
 	onReload,
 	onSend,
+	onSteer,
 	running,
 	onStop,
 	disabled,
@@ -223,10 +228,13 @@ export function Composer({
 	function handleSend(): void {
 		if (!canSend) return;
 		const images: ImageContent[] | undefined =
-			attachments.length > 0
-				? attachments.map(toImageContent)
-				: undefined;
-		onSend(draft.trim(), images);
+			attachments.length > 0 ? attachments.map(toImageContent) : undefined;
+		// While a turn runs, the same gesture steers (queues mid-run guidance)
+		// instead of prompting, which would error on a busy engine. Steer is
+		// only available when onSteer is wired; otherwise the button is blocked
+		// during a run (handled by the disabled state in the toolbar).
+		if (running && onSteer) onSteer(draft.trim(), images);
+		else onSend(draft.trim(), images);
 		setDraft("");
 		onChange("");
 		setAttachments([]);
@@ -416,13 +424,29 @@ export function Composer({
 							</button>
 							<div className="mx-1 hidden h-4 w-px shrink-0 bg-ink-700 sm:block" />
 							{running ? (
-								<button
-									onClick={onStop}
-									className="flex h-8 items-center gap-1.5 rounded-md bg-err-500 px-2.5 text-[12px] font-medium text-ink-100 transition-all hover:bg-err-400 active:scale-[0.97]"
-									title="Stop"
-								>
-									<IconSquare size={13} fill="currentColor" />
-								</button>
+								<>
+									{/* Steer — queue mid-run guidance without interrupting the
+									    turn. Shown only while a turn runs AND there's draft text to
+									    send AND steer is wired. Quiet accent variant distinguishes
+									    it from a normal Send. */}
+									{onSteer && canSend && (
+										<button
+											onClick={handleSend}
+											className="flex h-8 items-center gap-1.5 rounded-md border border-accent-500/40 bg-accent-500/15 px-2.5 text-[12px] font-medium text-accent-200 transition-all duration-150 hover:bg-accent-500/25 active:scale-[0.97]"
+											title="Steer — add guidance to this run without interrupting it (Enter)"
+										>
+											<IconRouteAltLeft size={14} />
+											Steer
+										</button>
+									)}
+									<button
+										onClick={onStop}
+										className="flex h-8 items-center gap-1.5 rounded-md bg-err-500 px-2.5 text-[12px] font-medium text-ink-100 transition-all hover:bg-err-400 active:scale-[0.97]"
+										title="Stop"
+									>
+										<IconSquare size={13} fill="currentColor" />
+									</button>
+								</>
 							) : (
 								<button
 									disabled={!canSend}
