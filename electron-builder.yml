@@ -11,6 +11,13 @@ directories:
 # exactly like dev. node-pty's .node binary also loads from real files.
 asar: false
 
+# Whitelist: only the electron-vite output ships. electron-builder always
+# adds package.json and production node_modules on top. Without this it walks
+# the whole repo (it does not honor .gitignore) and trips over local harness
+# dirs (.agents/.zcode) that must never reach the installer.
+files:
+  - out/**
+
 win:
   icon: build/icon.ico
   target:
