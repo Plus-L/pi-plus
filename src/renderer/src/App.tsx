@@ -66,6 +66,12 @@ const RECENT_KEY = "pi-plus:recent";
 const FALLBACK_CWD = "~";
 const MAX_RECENT = 5;
 
+/** Shared empty transcript for the "no active tab" state — a stable reference
+ *  so memoized consumers (groups) don't recompute against a fresh object on
+ *  every render. Nothing mutates it (all updates go through reducers that
+ *  return new states), so sharing one instance is safe. */
+const EMPTY_TRANSCRIPT = createTranscriptState();
+
 /** Modifier label for shortcut hints — ⌘ on macOS, Ctrl elsewhere. */
 const mod = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl+";
 
@@ -190,7 +196,7 @@ export default function App(): React.JSX.Element {
 	const [activeTabId, setActiveTabId] = useState<string | null>(null);
 	const activeTab =
 		tabs.find((t) => t.id === activeTabId) ?? tabs[tabs.length - 1] ?? null;
-	const transcript = activeTab?.transcript ?? createTranscriptState();
+	const transcript = activeTab?.transcript ?? EMPTY_TRANSCRIPT;
 	const input = activeTab?.input ?? "";
 	const currentSession = activeTab?.sessionPath ?? null;
 	// Per-tab engines: the active tab's project + run state ARE the app's
@@ -328,7 +334,11 @@ export default function App(): React.JSX.Element {
 	// Engine lifecycle
 	// ------------------------------------------------------------------
 
-	async function refreshSessions(): Promise<void> {
+	// Stable refresh callbacks: they only read stable setters + refs, so one
+	// useCallback each keeps them referentially stable across renders. That
+	// stabilizes their useCallback consumers (handleClone / handleFork), so the
+	// memoized RightPanel skips re-render during streaming.
+	const refreshSessions = useCallback(async (): Promise<void> => {
 		try {
 			const list = await window.pi.listAllSessions();
 			setSessions(list);
@@ -363,16 +373,16 @@ export default function App(): React.JSX.Element {
 		} catch {
 			/* ignore */
 		}
-	}
+	}, []);
 
-	async function refreshCommands(): Promise<void> {
+	const refreshCommands = useCallback(async (): Promise<void> => {
 		try {
 			const list = await window.pi.getCommands();
 			setCommands(list);
 		} catch {
 			/* ignore */
 		}
-	}
+	}, []);
 
 	/** /reload — re-spawn the engine, then re-fetch its command list. */
 	async function handleReload(): Promise<void> {
@@ -384,7 +394,7 @@ export default function App(): React.JSX.Element {
 		}
 	}
 
-	async function refreshModels(): Promise<void> {
+	const refreshModels = useCallback(async (): Promise<void> => {
 		try {
 			const list = await window.pi.getAvailableModels();
 			setModels(list);
@@ -410,16 +420,16 @@ export default function App(): React.JSX.Element {
 		} catch {
 			/* ignore */
 		}
-	}
+	}, []);
 
-	async function refreshStats(): Promise<void> {
+	const refreshStats = useCallback(async (): Promise<void> => {
 		try {
 			const s = (await window.pi.getSessionStats()) as SessionStats | null;
 			setSessionStats(s ?? null);
 		} catch {
 			setSessionStats(null);
 		}
-	}
+	}, []);
 
 	/** Spawn an independent engine for one tab in `cwd`, make it active, and
 	 *  refresh its config/stats. Each tab owns its own pi process.
@@ -470,7 +480,9 @@ export default function App(): React.JSX.Element {
 	 *  restart) and re-fetch its config/stats so the UI reflects it. */
 	async function activateTabEngine(tabId: string): Promise<void> {
 		if (!window.pi) return;
-		window.pi.setActiveEngine(tabId);
+		void window.pi.setActiveEngine(tabId).catch(() => {
+			/* ignore — a dead engine resurfaces its error on the next op */
+		});
 		// The target engine is registered (= spawned successfully), so it's
 		// connected; clear any error a sibling tab's failed spawn left on the
 		// global status. ponytail: engineStatus is global, not per-tab — if a
@@ -891,7 +903,9 @@ export default function App(): React.JSX.Element {
 	}
 
 	function handleStop(): void {
-		void window.pi.abort();
+		void window.pi.abort().catch(() => {
+			/* ignore — abort on a dead engine is a no-op */
+		});
 	}
 
 	/** Steer the agent mid-turn — inject guidance while the current turn is
@@ -1473,6 +1487,7 @@ export default function App(): React.JSX.Element {
 						onClone={handleClone}
 						onFork={openForkPicker}
 						branchRefreshKey={branchRefreshKey}
+						lang={lang}
 					/>
 				</ResizablePanel>
 			</div>

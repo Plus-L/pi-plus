@@ -1,6 +1,7 @@
 import { memo, useState, useRef, useEffect } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { SPRINGS } from "../motionTokens";
+import { useEscapeClose } from "./useEscapeClose";
 import {
 	IconX,
 	IconFileDiff,
@@ -48,6 +49,12 @@ interface Props {
 	onFork: () => void;
 	/** Branch surface: bumped to force a tree refresh (after fork/clone/turn). */
 	branchRefreshKey: number;
+	/**
+	 * Current UI language. NOT read for rendering (labels use the t() i18n
+	 * singleton) — it exists only to break the memo's equality when the
+	 * language changes, so the tab labels re-render with the new language.
+	 */
+	lang: string;
 }
 
 const TAB_ICON: Record<SurfaceKind, React.JSX.Element> = {
@@ -125,11 +132,13 @@ export const RightPanel = memo(function RightPanel({
 	onClone,
 	onFork,
 	branchRefreshKey,
+	lang: _lang,
 }: Props): React.JSX.Element {
 	const active = tabs.find((t) => t.id === activeTab) ?? tabs[0];
 	const [addOpen, setAddOpen] = useState(false);
 	const addRef = useRef<HTMLDivElement>(null);
 	const reduce = useReducedMotion();
+	useEscapeClose(addOpen, () => setAddOpen(false));
 
 	// Close the Add dropdown on outside click.
 	useEffect(() => {

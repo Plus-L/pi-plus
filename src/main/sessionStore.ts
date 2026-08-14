@@ -1,5 +1,6 @@
 import { join, dirname, basename, isAbsolute } from "node:path";
-import { existsSync, unlinkSync, rmSync } from "node:fs";
+import { existsSync } from "node:fs";
+import { rm, unlink } from "node:fs/promises";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
 // Session / project deletion primitives (no Electron — unit-testable).
@@ -62,18 +63,20 @@ export function isValidSessionPath(
 	);
 }
 
-/** Delete a single session file. Guarded to the sessions root only. */
-export function deleteSessionFile(
+/** Delete a single session file. Guarded to the sessions root only. Async —
+ *  deletions must never block the main process (rmSync on a big project dir
+ *  would freeze the UI for a moment). */
+export async function deleteSessionFile(
 	path: string,
 	sessionsRoot = getSessionsRoot(),
-): { ok: boolean; error?: string } {
+): Promise<{ ok: boolean; error?: string }> {
 	try {
 		if (!isValidSessionPath(path, sessionsRoot))
 			return {
 				ok: false,
 				error: "Refusing to delete outside the session store",
 			};
-		unlinkSync(path);
+		await unlink(path);
 		return { ok: true };
 	} catch (err) {
 		return {
@@ -84,15 +87,15 @@ export function deleteSessionFile(
 }
 
 /** Delete a whole project dir (all sessions for a cwd). */
-export function deleteProjectDir(
+export async function deleteProjectDir(
 	cwd: string,
 	sessionsRoot = getSessionsRoot(),
-): { ok: boolean; error?: string } {
+): Promise<{ ok: boolean; error?: string }> {
 	try {
 		const dir = projectDirForCwd(cwd, sessionsRoot);
 		if (!isProjectDir(dir, sessionsRoot))
 			return { ok: false, error: "Invalid project dir" };
-		rmSync(dir, { recursive: true, force: true });
+		await rm(dir, { recursive: true, force: true });
 		return { ok: true };
 	} catch (err) {
 		return {

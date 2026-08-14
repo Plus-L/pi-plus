@@ -51,9 +51,10 @@ export function GitActionsControl(): React.JSX.Element {
 
 	useEffect(() => {
 		void refresh();
+		// Refresh 250ms after the window regains focus (debounced by the
+		// timeout itself — a burst of focus events just re-schedules).
 		const onFocus = () => {
-			const t = setTimeout(() => void refresh(), REFRESH_DEBOUNCE_MS);
-			return () => clearTimeout(t);
+			setTimeout(() => void refresh(), REFRESH_DEBOUNCE_MS);
 		};
 		window.addEventListener("focus", onFocus);
 		return () => window.removeEventListener("focus", onFocus);

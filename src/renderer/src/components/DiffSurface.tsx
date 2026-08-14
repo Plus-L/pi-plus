@@ -321,9 +321,17 @@ function FileDiff({
 	}, [path]);
 
 	const rows = useMemo(() => (diff ? parseDiff(diff) : []), [diff]);
+
+	// A diff is "too large" to render as DOM rows — judge by PARSED ROW COUNT,
+	// not bytes (a 2 MB single-line diff is fine; a 300 KB 50k-line diff would
+	// mount tens of thousands of rows, twice over in split mode). Degrades to
+	// the plain <pre> view. The byte guard stays for pathological blobs.
+	const MAX_RENDER_ROWS = 10_000;
+	const tooLarge =
+		rows.length > MAX_RENDER_ROWS || (diff?.length ?? 0) > 2 * 1024 * 1024;
 	const splitPairs = useMemo(
-		() => (split && rows.length ? toSplitPairs(rows) : []),
-		[rows, split],
+		() => (split && !tooLarge && rows.length ? toSplitPairs(rows) : []),
+		[rows, split, tooLarge],
 	);
 
 	// Pinned per-pane scrollbars (split + no-wrap): pane content is clipped
@@ -341,7 +349,6 @@ function FileDiff({
 		setLeftW(leftRef.current?.scrollWidth ?? 0);
 		setRightW(rightRef.current?.scrollWidth ?? 0);
 	}, [splitPairs, wrap]);
-	const tooLarge = (diff?.length ?? 0) > 2 * 1024 * 1024;
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">

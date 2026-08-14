@@ -30,27 +30,33 @@ export async function spawnTerminal(
 	cwd: string,
 ): Promise<{ ok: boolean; error?: string }> {
 	try {
-		if (pty) {
+		const prev = pty;
+		if (prev) {
 			try {
-				pty.kill();
+				prev.kill();
 			} catch {
 				/* already dead */
 			}
 			pty = null;
 		}
 		const { shell, env } = await resolveTerminalEnv();
-		pty = spawn(shell, [], {
+		const term = spawn(shell, [], {
 			name: "xterm-256color",
 			cols: 90,
 			rows: 28,
 			cwd,
 			env,
 		});
-		pty.onData((data) => send("pty:data", data));
-		pty.onExit(({ exitCode }) => {
+		// The old pty's onExit fires asynchronously after kill(); it must not
+		// clear the freshly spawned session's reference (that would make the
+		// terminal read-only and orphan the old shell). Only the CURRENT pty
+		// may null the module reference.
+		term.onData((data) => send("pty:data", data));
+		term.onExit(({ exitCode }) => {
 			send("pty:exit", exitCode);
-			pty = null;
+			if (pty === term) pty = null;
 		});
+		pty = term;
 		send("pty:started", true);
 		return { ok: true };
 	} catch (e) {
@@ -62,7 +68,14 @@ export async function spawnTerminal(
 }
 
 export function writeTerminal(data: string): void {
-	pty?.write(data);
+	if (!pty) return;
+	// node-pty throws synchronously when the process has already exited; the
+	// input channel is fire-and-forget, so a dead pty must never crash main.
+	try {
+		pty.write(data);
+	} catch {
+		/* pty already dead — drop input */
+	}
 }
 
 export function resizeTerminal(cols: number, rows: number): void {

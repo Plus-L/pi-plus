@@ -66,7 +66,6 @@ const api = {
 	setAutoRetry: (enabled: boolean) =>
 		ipcRenderer.invoke("pi:setAutoRetry", enabled),
 	authCheck: (provider: string) => ipcRenderer.invoke("pi:authCheck", provider),
-	readFile: (path: string) => ipcRenderer.invoke("pi:readFile", path),
 	selectDirectory: () => ipcRenderer.invoke("pi:selectDirectory"),
 	getCommands: () => ipcRenderer.invoke("pi:getCommands"),
 	reload: () => ipcRenderer.invoke("pi:reload"),

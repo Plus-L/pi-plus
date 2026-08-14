@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	IconFolder,
 	IconFolderOpen,
@@ -68,6 +68,9 @@ export function FilesSurface(): React.JSX.Element {
 	const [editing, setEditing] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [gitStatus, setGitStatus] = useState<Record<string, string>>({});
+	// Request token for file opens: a fast switch between files must not let a
+	// late response overwrite the currently viewed file with stale content.
+	const openSeqRef = useRef(0);
 
 	const loadDir = useCallback(async (path: string): Promise<TreeNode[]> => {
 		if (!window.pi) return [];
@@ -97,6 +100,11 @@ export function FilesSurface(): React.JSX.Element {
 		setTree(
 			res.entries.map((e) => ({ name: e.name, path: e.path, type: e.type })),
 		);
+		// A refresh re-reads the tree; drop lazily-loaded children and their
+		// expansion state so re-expanding a folder shows current content
+		// instead of a stale snapshot from before the refresh.
+		setLoaded(new Map());
+		setExpanded(new Set());
 		setError(null);
 		void fetchGit();
 	}, [fetchGit]);
@@ -138,7 +146,9 @@ export function FilesSurface(): React.JSX.Element {
 			return;
 		}
 		if (!window.pi) return;
+		const seq = ++openSeqRef.current;
 		const res = await window.pi.fsReadFile(node.path);
+		if (seq !== openSeqRef.current) return; // superseded by a newer open
 		if (!res.ok) {
 			setError(res.error);
 			return;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { IconChevronDown, IconFolderOpen } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { SPRINGS } from "../motionTokens";
+import { useEscapeClose } from "./useEscapeClose";
 import { VSCodeIcon, CursorIcon } from "./brandIcons";
 
 interface Props {
@@ -48,6 +49,7 @@ export function OpenMenu({ cwd }: Props): React.JSX.Element {
 	const [probes, setProbes] = useState<Record<string, boolean>>({});
 	const ref = useRef<HTMLDivElement>(null);
 	const reduce = useReducedMotion();
+	useEscapeClose(open, () => setOpen(false));
 
 	useEffect(() => {
 		let alive = true;

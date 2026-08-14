@@ -117,6 +117,59 @@ interface Props {
 	ariaLabel?: string;
 }
 
+/** Text input for the no-enumeration fallback. Local draft, committed on
+ *  blur/Enter — typing must not re-render the app shell per keystroke. */
+function DeniedInput({
+	value,
+	onChange,
+	placeholder,
+	ariaLabel,
+}: {
+	value: string;
+	onChange: (family: string) => void;
+	placeholder: string;
+	ariaLabel: string;
+}): React.JSX.Element {
+	const [draft, setDraft] = useState(value);
+	const [focused, setFocused] = useState(false);
+
+	useEffect(() => {
+		if (!focused) setDraft(value);
+	}, [value, focused]);
+
+	function commit(): void {
+		const next = draft.trim();
+		onChange(next);
+		setDraft(next);
+	}
+
+	return (
+		<input
+			type="text"
+			value={draft}
+			onChange={(e) => setDraft(e.target.value)}
+			onFocus={() => setFocused(true)}
+			onBlur={() => {
+				setFocused(false);
+				commit();
+			}}
+			onKeyDown={(e) => {
+				if (e.key === "Enter") {
+					e.preventDefault();
+					(e.target as HTMLInputElement).blur();
+				} else if (e.key === "Escape") {
+					e.preventDefault();
+					setDraft(value);
+					(e.target as HTMLInputElement).blur();
+				}
+			}}
+			placeholder={placeholder}
+			aria-label={ariaLabel}
+			className="w-40 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none focus:border-ink-600"
+		/>
+	);
+}
+
 export function FontFamilyPicker({
 	value,
 	onChange,
@@ -166,15 +219,15 @@ export function FontFamilyPicker({
 	const display = value || defaultLabel;
 
 	// Fallback: no enumeration available — let the user type a family name.
+	// The draft is local (committed on blur/Enter) so typing never re-renders
+	// App or rewrites the CSS variables per keystroke.
 	if (denied) {
 		return (
-			<input
-				type="text"
+			<DeniedInput
 				value={value}
-				onChange={(e) => onChange(e.target.value)}
-				placeholder={defaultLabel}
-				aria-label={ariaLabel}
-				className="w-40 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[12px] text-ink-200 outline-none focus:border-ink-600"
+				onChange={onChange}
+				placeholder={defaultLabel ?? ""}
+				ariaLabel={ariaLabel ?? ""}
 			/>
 		);
 	}

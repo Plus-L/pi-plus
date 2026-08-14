@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { motion, useMotionValue } from "motion/react";
 import { IconLayoutSidebarLeftExpand } from "@tabler/icons-react";
 
 interface Props {
@@ -17,10 +18,11 @@ interface Props {
 
 /**
  * Collapsible + drag-resizable panel — t3code SidebarRail pattern.
- * Expanded: content + a 4px drag rail (pointer events, rAF-throttled).
+ * Expanded: content + a 4px drag rail (pointer events, Motion-driven width).
  * Collapsed: a slim vertical rail that expands on click.
- * The panel owns its width state, so drag updates width live and content
- * follows immediately (no parent animation fighting the style width).
+ * The width is a MotionValue: Motion writes it straight to the DOM during a
+ * drag, so resizing never re-renders React (a continuous value must not live
+ * in state — per AGENTS.md).
  */
 export function ResizablePanel({
 	side,
@@ -32,18 +34,13 @@ export function ResizablePanel({
 	railLabel,
 	children,
 }: Props): React.JSX.Element {
-	const [width, setWidth] = useState(defaultWidth);
-	const dragRef = useRef<{
-		startX: number;
-		startWidth: number;
-		next?: number;
-	} | null>(null);
-	const rafRef = useRef<number | null>(null);
+	const width = useMotionValue(defaultWidth);
+	const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
 	function onPointerDown(e: React.PointerEvent): void {
 		if (collapsed) return;
 		(e.target as HTMLElement).setPointerCapture(e.pointerId);
-		dragRef.current = { startX: e.clientX, startWidth: width };
+		dragRef.current = { startX: e.clientX, startWidth: width.get() };
 	}
 
 	function onPointerMove(e: React.PointerEvent): void {
@@ -52,17 +49,12 @@ export function ResizablePanel({
 			side === "left"
 				? e.clientX - dragRef.current.startX
 				: dragRef.current.startX - e.clientX;
-		const next = Math.max(
-			minWidth,
-			Math.min(maxWidth, dragRef.current.startWidth + delta),
+		width.set(
+			Math.max(
+				minWidth,
+				Math.min(maxWidth, dragRef.current.startWidth + delta),
+			),
 		);
-		// rAF-throttled: always store the latest target, apply once per frame.
-		dragRef.current.next = next;
-		if (rafRef.current !== null) return;
-		rafRef.current = requestAnimationFrame(() => {
-			rafRef.current = null;
-			if (dragRef.current) setWidth(dragRef.current.next ?? width);
-		});
 	}
 
 	function onPointerUp(e: React.PointerEvent): void {
@@ -77,7 +69,13 @@ export function ResizablePanel({
 			onToggle();
 			return;
 		}
-		setWidth(Math.max(minWidth, Math.min(maxWidth, total)));
+		width.set(Math.max(minWidth, Math.min(maxWidth, total)));
+	}
+
+	// Pointer cancel (e.g. touch gesture takeover): drop the drag state so the
+	// next move starts fresh instead of jumping from a stale start position.
+	function onPointerCancel(): void {
+		dragRef.current = null;
 	}
 
 	// Collapsed: slim rail, click to expand. No button inside — the rail itself
@@ -104,18 +102,19 @@ export function ResizablePanel({
 	}
 
 	return (
-		<div className="relative flex h-full shrink-0" style={{ width }}>
+		<motion.div className="relative flex h-full shrink-0" style={{ width }}>
 			<div className="h-full w-full overflow-hidden">{children}</div>
 			{/* Rail: drag to resize */}
 			<div
 				onPointerDown={onPointerDown}
 				onPointerMove={onPointerMove}
 				onPointerUp={onPointerUp}
+				onPointerCancel={onPointerCancel}
 				title="Drag to resize"
 				className={`absolute inset-y-0 z-20 w-1.5 cursor-col-resize transition-colors hover:bg-accent-500/30 active:bg-accent-500/50 ${
 					side === "left" ? "-right-0.75" : "-left-0.75"
 				}`}
 			/>
-		</div>
+		</motion.div>
 	);
 }

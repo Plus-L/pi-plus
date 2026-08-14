@@ -6,6 +6,7 @@ import {
 	writeFileSync,
 	mkdirSync,
 } from "node:fs";
+import type { Dirent } from "node:fs";
 import { join, relative, dirname } from "node:path";
 import { joinWithinRoot } from "./fs-path";
 
@@ -30,6 +31,10 @@ export type FsEntry = {
 	type: "file" | "dir";
 };
 
+/** Cap on single-file preview reads — a huge file must not be slurped into
+ *  main's memory (the Files surface only previews source files). */
+const MAX_READ_BYTES = 5 * 1024 * 1024;
+
 /** List a directory's entries (relative to root), or null if invalid. */
 function listDir(
 	p: string,
@@ -38,22 +43,28 @@ function listDir(
 	| { ok: false; error: string } {
 	if (!root) return { ok: false, error: "No project loaded" };
 	const abs = joinWithinRoot(root, p) ?? root;
-	let names: string[];
+	let dirents: Dirent[];
 	try {
-		names = readdirSync(abs);
+		dirents = readdirSync(abs, { withFileTypes: true });
 	} catch (e) {
 		return { ok: false, error: e instanceof Error ? e.message : String(e) };
 	}
 	const entries: FsEntry[] = [];
-	for (const name of names) {
-		const full = join(abs, name);
+	for (const d of dirents) {
+		const full = join(abs, d.name);
 		let type: "file" | "dir";
-		try {
-			type = statSync(full).isDirectory() ? "dir" : "file";
-		} catch {
-			continue; // broken symlink / vanished entry
+		if (d.isSymbolicLink()) {
+			// readdir metadata can't classify a symlink — follow it (and skip
+			// broken links) exactly like the old per-entry stat did.
+			try {
+				type = statSync(full).isDirectory() ? "dir" : "file";
+			} catch {
+				continue;
+			}
+		} else {
+			type = d.isDirectory() ? "dir" : "file";
 		}
-		entries.push({ name, path: relative(root, full), type });
+		entries.push({ name: d.name, path: relative(root, full), type });
 	}
 	entries.sort((a, b) =>
 		a.type === b.type
@@ -72,6 +83,12 @@ export function registerFsIpc(): void {
 		const abs = joinWithinRoot(root ?? "", p);
 		if (!abs) return { ok: false as const, error: "Path outside project" };
 		try {
+			const st = statSync(abs);
+			if (st.size > MAX_READ_BYTES)
+				return {
+					ok: false as const,
+					error: "File too large to preview (>5 MB)",
+				};
 			return { ok: true as const, content: readFileSync(abs, "utf8") };
 		} catch (e) {
 			return {

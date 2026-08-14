@@ -244,9 +244,6 @@ export interface PiDockApi {
 	) => Promise<{ ok: true; status?: string } | { ok: false; error?: string }>;
 	openPath: (path: string) => Promise<string>;
 	selectDirectory: () => Promise<string | null>;
-	readFile: (
-		path: string,
-	) => Promise<{ ok: true; content: string } | { ok: false; error: string }>;
 	getCommands: () => Promise<RpcCommandInfo[]>;
 	reload: () => Promise<unknown>;
 	// Frameless-window controls.

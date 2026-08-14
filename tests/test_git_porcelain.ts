@@ -23,10 +23,18 @@ function run(): void {
 	// Worktree deletion (index clean) -> D.
 	assert.equal(parsePorcelain(" D del.ts\0")["del.ts"], "D");
 
-	// Rename record: "R  old.ts -> new.ts". Keep the destination path.
-	const renamed = parsePorcelain("R  old.ts -> new.ts\0");
+	// Rename record: `-z` emits TWO NUL-separated records — "R  <new>\0<old>\0".
+	// Keep the destination path; the bare source record must NOT become an
+	// entry (a regression here would map the source to a garbage code).
+	const renamed = parsePorcelain("R  new.ts\0old.ts\0");
 	assert.equal(renamed["new.ts"], "R");
 	assert.equal(renamed["old.ts"], undefined, "rename keeps destination only");
+
+	// Defensive fallback: LF-style single record ("old -> new") also keeps the
+	// destination, in case this parser ever sees non -z input.
+	const lf = parsePorcelain("R  old.ts -> new.ts\0");
+	assert.equal(lf["new.ts"], "R");
+	assert.equal(lf["old.ts"], undefined);
 
 	// Multiple records, NUL separated.
 	const multi = parsePorcelain("M  a.ts\0?? b.md\0 D c.py\0");

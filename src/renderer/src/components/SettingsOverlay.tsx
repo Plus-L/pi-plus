@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
 	IconX,
 	IconSettings,
@@ -273,17 +273,12 @@ function SectionContent({
 								ariaLabel={t("interface_font")}
 							/>
 							<label className="flex items-center gap-1">
-								<input
-									type="number"
+								<FontSizeInput
+									value={fontSizeInterface}
 									min={MIN_INTERFACE_SIZE}
 									max={MAX_INTERFACE_SIZE}
-									step={1}
-									value={fontSizeInterface}
-									onChange={(e) => {
-										const v = Number(e.target.value);
-										if (Number.isFinite(v)) onFontSizeInterfaceChange(v);
-									}}
-									className="w-14 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-center text-[12px] text-ink-200 outline-none transition-colors duration-150 hover:border-ink-600 focus:border-accent-400 focus:ring-2 focus:ring-accent-500/25"
+									onCommit={onFontSizeInterfaceChange}
+									ariaLabel={t("interface_font") + " size"}
 								/>
 								<span className="text-[11px] text-ink-500">px</span>
 							</label>
@@ -303,17 +298,12 @@ function SectionContent({
 								ariaLabel={t("code_font")}
 							/>
 							<label className="flex items-center gap-1">
-								<input
-									type="number"
+								<FontSizeInput
+									value={fontSizeCode}
 									min={MIN_CODE_SIZE}
 									max={MAX_CODE_SIZE}
-									step={1}
-									value={fontSizeCode}
-									onChange={(e) => {
-										const v = Number(e.target.value);
-										if (Number.isFinite(v)) onFontSizeCodeChange(v);
-									}}
-									className="w-14 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-center text-[12px] text-ink-200 outline-none transition-colors duration-150 hover:border-ink-600 focus:border-accent-400 focus:ring-2 focus:ring-accent-500/25"
+									onCommit={onFontSizeCodeChange}
+									ariaLabel={t("code_font") + " size"}
 								/>
 								<span className="text-[11px] text-ink-500">px</span>
 							</label>
@@ -639,6 +629,73 @@ function SectionContent({
  * Root is a motion element so App's AnimatePresence can run the exit
  * animation (backdrop fade + panel settle).
  */
+/**
+ * Font-size stepper. The draft is LOCAL state so typing never re-renders App
+ * or rewrites the CSS variables per keystroke (that used to trigger a global
+ * reflow on every digit). Commits on blur / Enter; Esc restores the last
+ * committed size.
+ */
+function FontSizeInput({
+	value,
+	min,
+	max,
+	onCommit,
+	ariaLabel,
+}: {
+	value: number;
+	min: number;
+	max: number;
+	onCommit: (px: number) => void;
+	ariaLabel: string;
+}): React.JSX.Element {
+	const [draft, setDraft] = useState(String(value));
+	const [focused, setFocused] = useState(false);
+
+	// Adopt an external change (clamp from App) while not being edited.
+	useEffect(() => {
+		if (!focused) setDraft(String(value));
+	}, [value, focused]);
+
+	function commit(): void {
+		const raw = Number(draft);
+		if (!Number.isFinite(raw)) {
+			setDraft(String(value));
+			return;
+		}
+		const clamped = Math.min(max, Math.max(min, Math.round(raw)));
+		onCommit(clamped);
+		setDraft(String(clamped));
+	}
+
+	return (
+		<input
+			type="number"
+			min={min}
+			max={max}
+			step={1}
+			value={draft}
+			aria-label={ariaLabel}
+			onChange={(e) => setDraft(e.target.value)}
+			onFocus={() => setFocused(true)}
+			onBlur={() => {
+				setFocused(false);
+				commit();
+			}}
+			onKeyDown={(e) => {
+				if (e.key === "Enter") {
+					e.preventDefault();
+					(e.target as HTMLInputElement).blur();
+				} else if (e.key === "Escape") {
+					e.preventDefault();
+					setDraft(String(value));
+					(e.target as HTMLInputElement).blur();
+				}
+			}}
+			className="w-14 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-center text-[12px] text-ink-200 outline-none transition-colors duration-150 hover:border-ink-600 focus:border-accent-400 focus:ring-2 focus:ring-accent-500/25"
+		/>
+	);
+}
+
 export function SettingsOverlay({
 	onClose,
 	initialSection,
@@ -728,6 +785,16 @@ export function SettingsOverlay({
 							<input
 								value={query}
 								onChange={(e) => setQuery(e.target.value)}
+								onKeyDown={(e) => {
+									// Escape clears the search first; a second Escape
+									// (query already empty) falls through to the
+									// overlay's Escape-to-close.
+									if (e.key === "Escape" && query !== "") {
+										e.preventDefault();
+										e.stopPropagation();
+										setQuery("");
+									}
+								}}
 								placeholder={t("search_settings")}
 								className="w-full bg-transparent text-[12px] text-ink-200 outline-none placeholder:text-ink-600"
 							/>

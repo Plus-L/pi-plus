@@ -50,15 +50,21 @@ export function setGitRoot(cwd: string | null): void {
 /** Probe cache for editor/gh CLI availability (30s TTL). */
 const probeCache = new Map<string, { ok: boolean; at: number }>();
 
+/**
+ * Run git with a hard timeout so a hung child (network, locked index) can
+ * never leave the renderer's IPC promise pending forever. Failures surface
+ * as `{ ok: false }` — the UI degrades silently.
+ */
 function runGit(
 	args: string[],
+	timeoutMs = 15_000,
 ): Promise<{ ok: true; stdout: string } | { ok: false; error: string }> {
 	return new Promise((res) => {
 		if (!root) return res({ ok: false as const, error: "No project loaded" });
 		execFile(
 			"git",
 			args,
-			{ cwd: root, maxBuffer: 10 * 1024 * 1024 },
+			{ cwd: root, maxBuffer: 10 * 1024 * 1024, timeout: timeoutMs },
 			(err, stdout) => {
 				if (err)
 					return res({ ok: false as const, error: err.message || String(err) });
@@ -87,7 +93,7 @@ export function registerGitIpc(getClient: () => RpcClient | null): void {
 				execFile(
 					"git",
 					["status", "--porcelain", "-z"],
-					{ cwd: root, maxBuffer: 10 * 1024 * 1024 },
+					{ cwd: root, maxBuffer: 10 * 1024 * 1024, timeout: 15_000 },
 					(err, stdout) => {
 						if (err)
 							return res({ ok: false as const, error: "Not a git repo" });
@@ -109,7 +115,7 @@ export function registerGitIpc(getClient: () => RpcClient | null): void {
 				execFile(
 					"git",
 					["diff", "--no-color", "--", rel],
-					{ cwd: repo, maxBuffer: 10 * 1024 * 1024 },
+					{ cwd: repo, maxBuffer: 10 * 1024 * 1024, timeout: 15_000 },
 					(err, stdout) => {
 						if (err) {
 							// Not a git repo or no HEAD yet.
@@ -126,7 +132,7 @@ export function registerGitIpc(getClient: () => RpcClient | null): void {
 						execFile(
 							"git",
 							["status", "--porcelain", "--", rel],
-							{ cwd: repo },
+							{ cwd: repo, timeout: 15_000 },
 							(statusErr: Error | null, statusOut: string) => {
 								if (statusErr || !statusOut.startsWith("??")) {
 									return res({ ok: true as const, diff: "" });
@@ -134,7 +140,11 @@ export function registerGitIpc(getClient: () => RpcClient | null): void {
 								execFile(
 									"git",
 									["diff", "--no-index", "--no-color", empty, rel],
-									{ cwd: repo, maxBuffer: 10 * 1024 * 1024 },
+									{
+										cwd: repo,
+										maxBuffer: 10 * 1024 * 1024,
+										timeout: 15_000,
+									},
 									(
 										noIndexErr: ExecFileException | null,
 										noIndexOut: string,
@@ -158,7 +168,14 @@ export function registerGitIpc(getClient: () => RpcClient | null): void {
 	);
 
 	ipcMain.handle("git:info", async () => {
-		const status = await runGit(["status", "--porcelain", "-z"]);
+		// Status, branch, upstream and remote are independent — one round trip
+		// instead of four sequential spawns (ahead depends on upstream only).
+		const [status, branchRes, upRes, remoteRes] = await Promise.all([
+			runGit(["status", "--porcelain", "-z"]),
+			runGit(["rev-parse", "--abbrev-ref", "HEAD"]),
+			runGit(["rev-parse", "--abbrev-ref", "@{u}"]),
+			runGit(["remote"]),
+		]);
 		if (!status.ok) {
 			return {
 				ok: false as const,
@@ -172,17 +189,14 @@ export function registerGitIpc(getClient: () => RpcClient | null): void {
 			};
 		}
 		const changes = Object.keys(parsePorcelain(status.stdout)).length;
-		const branchRes = await runGit(["rev-parse", "--abbrev-ref", "HEAD"]);
 		const raw = branchRes.ok ? branchRes.stdout.trim() : "";
 		const branch = raw && raw !== "HEAD" ? raw : null;
-		const upRes = await runGit(["rev-parse", "--abbrev-ref", "@{u}"]);
 		const upstream = upRes.ok ? upRes.stdout.trim() : null;
 		let ahead = 0;
 		if (upstream) {
 			const aheadRes = await runGit(["rev-list", "--count", "@{u}..HEAD"]);
 			if (aheadRes.ok) ahead = parseInt(aheadRes.stdout.trim(), 10) || 0;
 		}
-		const remoteRes = await runGit(["remote"]);
 		const hasRemote = remoteRes.ok && remoteRes.stdout.trim().length > 0;
 		return {
 			ok: true as const,
@@ -213,9 +227,10 @@ export function registerGitIpc(getClient: () => RpcClient | null): void {
 					})();
 				}
 				case "push":
-					return runGit(["push"]);
+					// Network ops get a longer leash than local status/diff.
+					return runGit(["push"], 120_000);
 				case "pull":
-					return runGit(["pull"]);
+					return runGit(["pull"], 120_000);
 				case "checkout-branch": {
 					const name = payload?.name ?? "";
 					if (!name.trim())
@@ -330,7 +345,7 @@ export function registerGitIpc(getClient: () => RpcClient | null): void {
 				execFile(
 					editor,
 					[cwd],
-					{ shell: process.platform === "win32" },
+					{ shell: process.platform === "win32", timeout: 10_000 },
 					(err) => {
 						res(err ? { ok: false, error: err.message } : { ok: true });
 					},

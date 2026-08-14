@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { SPRINGS } from "../motionTokens";
 import {
@@ -37,8 +37,11 @@ interface Props {
  * (no backdrop-blur — the transcript streams under it), transform/opacity
  * animation only, Escape/click-outside cancels. Only ONE interactive request
  * is shown at a time (the head of the App-side queue).
+ *
+ * Memoized: request/toasts/respond/dismissToast are all referentially stable
+ * during streaming, so a token never re-renders the modal or the toasts.
  */
-export function ExtensionDialogs({
+export const ExtensionDialogs = memo(function ExtensionDialogs({
 	request,
 	toasts,
 	respond,
@@ -73,13 +76,13 @@ export function ExtensionDialogs({
 			<div className="pointer-events-none fixed bottom-10 right-4 z-[60] flex flex-col items-end gap-2">
 				<AnimatePresence>
 					{toasts.map((t) => (
-						<ToastItem key={t.id} toast={t} onDismiss={() => dismissToast(t.id)} />
+						<ToastItem key={t.id} toast={t} id={t.id} onDismiss={dismissToast} />
 					))}
 				</AnimatePresence>
 			</div>
 		</>
 	);
-}
+});
 
 function cancelled(id: string): ExtensionUIResponse {
 	return { type: "extension_ui_response", id, cancelled: true };
@@ -324,18 +327,23 @@ function EditorBody({
 
 function ToastItem({
 	toast,
+	id,
 	onDismiss,
 }: {
 	toast: Toast;
-	onDismiss: () => void;
+	/** The toast's own id — passed separately so the effect deps stay stable
+	 *  (an inline `() => onDismiss(t.id)` closure would reset the timer on
+	 *  every render, so a toast would never auto-dismiss while streaming). */
+	id: string;
+	onDismiss: (id: string) => void;
 }): React.JSX.Element {
 	const reduce = useReducedMotion();
 	// Auto-dismiss after 4s (info/warning) / 6s (error).
 	const ttl = toast.notifyType === "error" ? 6000 : 4000;
 	useEffect(() => {
-		const t = setTimeout(onDismiss, ttl);
+		const t = setTimeout(() => onDismiss(id), ttl);
 		return () => clearTimeout(t);
-	}, [ttl, onDismiss]);
+	}, [ttl, id, onDismiss]);
 	const Icon =
 		toast.notifyType === "error"
 			? IconAlertTriangle
@@ -368,7 +376,7 @@ function ToastItem({
 				{toast.message}
 			</span>
 			<button
-				onClick={onDismiss}
+				onClick={() => onDismiss(id)}
 				className="shrink-0 rounded p-0.5 text-ink-500 transition-colors hover:text-ink-200"
 				aria-label="Dismiss"
 			>

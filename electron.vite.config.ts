@@ -45,12 +45,15 @@ export default defineConfig({
 				"@renderer": resolve("src/renderer/src"),
 			},
 		},
-		// Default 5173 lands inside a WinNAT (Hyper-V / Docker Desktop / WSL)
-		// reserved TCP range on this machine -> bind fails with EACCES even though
-		// the port is free. 3173 sits below the reservation clusters (~4710+).
-		// electron-vite injects the matching ELECTRON_RENDERER_URL automatically.
+		// WinNAT (Hyper-V / Docker Desktop / WSL2 mirrored net) dynamically reserves
+		// TCP *ranges* on this machine; binding a port inside one fails with EACCES
+		// (not EADDRINUSE) even though nothing is listening. Ranges drift, so any
+		// fixed port can eventually collide. Diagnose with:
+		//   netsh interface ipv4 show excludedportrange protocol=tcp
+		// Pick a port outside those ranges, or free one via `net stop winnat &&
+		// net start winnat`. electron-vite injects ELECTRON_RENDERER_URL for us.
 		server: {
-			port: 3173,
+			port: 5174,
 			strictPort: true,
 		},
 		plugins: [react(), tailwindcss()],

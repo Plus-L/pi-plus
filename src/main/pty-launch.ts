@@ -197,33 +197,44 @@ export async function probeLoginPath(shell: string): Promise<string> {
 }
 
 let cached: { shell: string; env: NodeJS.ProcessEnv } | null = null;
+let inflight: Promise<{ shell: string; env: NodeJS.ProcessEnv }> | null = null;
 
-/** Resolve shell + env once (probed), cached for the app run. */
-export async function resolveTerminalEnv(): Promise<{
+/** Resolve shell + env once (probed), cached for the app run. Concurrent
+ *  callers share the in-flight probe (single-flight) instead of each running
+ *  the whole shell-profile probing stack; the probe promise is released when
+ *  it settles, so a (theoretical) failure retries instead of sticking. */
+export function resolveTerminalEnv(): Promise<{
 	shell: string;
 	env: NodeJS.ProcessEnv;
 }> {
-	if (cached) return cached;
-	const env = { ...process.env };
-	env.TERM = "xterm-256color";
-	let shell: string;
-	if (process.platform === "win32") {
-		shell = detectWindowsShell();
-		const [profile, noProfile] = await Promise.all([
-			probeWindowsPath(true),
-			probeWindowsPath(false),
-		]);
-		env.PATH = mergePriorityPath(
-			[profile, windowsCliDirs().join(";"), noProfile, env.PATH ?? ""],
-			";",
-		);
-	} else {
-		shell = process.env.SHELL || "/bin/bash";
-		env.PATH = mergePriorityPath(
-			[await probeLoginPath(shell), env.PATH ?? ""],
-			":",
-		);
+	if (cached) return Promise.resolve(cached);
+	if (!inflight) {
+		inflight = (async (): Promise<{ shell: string; env: NodeJS.ProcessEnv }> => {
+			const env = { ...process.env };
+			env.TERM = "xterm-256color";
+			let shell: string;
+			if (process.platform === "win32") {
+				shell = detectWindowsShell();
+				const [profile, noProfile] = await Promise.all([
+					probeWindowsPath(true),
+					probeWindowsPath(false),
+				]);
+				env.PATH = mergePriorityPath(
+					[profile, windowsCliDirs().join(";"), noProfile, env.PATH ?? ""],
+					";",
+				);
+			} else {
+				shell = process.env.SHELL || "/bin/bash";
+				env.PATH = mergePriorityPath(
+					[await probeLoginPath(shell), env.PATH ?? ""],
+					":",
+				);
+			}
+			cached = { shell, env };
+			return cached;
+		})().finally(() => {
+			inflight = null;
+		});
 	}
-	cached = { shell, env };
-	return cached;
+	return inflight;
 }

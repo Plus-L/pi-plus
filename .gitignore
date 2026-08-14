@@ -10,6 +10,7 @@ dist/
 .workbuddy/
 .pi/
 .pi-glla/
+.zcode/
 
 # build artifacts + throwaway captures
 *.tsbuildinfo

@@ -96,10 +96,19 @@ export function TerminalSurface(): React.JSX.Element {
 		ro.observe(hostRef.current);
 		const themeObserver = new MutationObserver(() => {
 			term.options.theme = terminalTheme();
+			// Font family/size also live in CSS vars — re-read them so a
+			// settings change applies to the running terminal, not just the
+			// next mount.
+			const rootStyle = getComputedStyle(document.documentElement);
+			term.options.fontFamily =
+				rootStyle.getPropertyValue("--font-mono").trim() ||
+				'"Geist Mono", ui-monospace, monospace';
+			term.options.fontSize =
+				parseInt(rootStyle.getPropertyValue("--font-size-code"), 10) || 13;
 		});
 		themeObserver.observe(document.documentElement, {
 			attributes: true,
-			attributeFilter: ["data-theme"],
+			attributeFilter: ["data-theme", "style"],
 		});
 
 		return () => {

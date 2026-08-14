@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { SPRINGS } from "../motionTokens";
 import { IconCalendarStats, IconRefresh } from "@tabler/icons-react";
@@ -77,16 +77,22 @@ export function UsageStats({ compact, onOpenFull }: Props): React.JSX.Element {
 	const [stats, setStats] = useState<UsageStats | null>(null);
 	const [loading, setLoading] = useState(false);
 
+	const seqRef = useRef(0);
 	const load = useMemo(
 		() => async (r: UsageRange) => {
+			// Request token: a fast range switch must not let an older response
+			// overwrite the newer range's stats.
+			const seq = ++seqRef.current;
 			setLoading(true);
 			try {
 				const s = (await window.pi.getUsageStats(r)) as UsageStats | null;
+				if (seq !== seqRef.current) return;
 				setStats(s ?? null);
 			} catch {
+				if (seq !== seqRef.current) return;
 				setStats(null);
 			} finally {
-				setLoading(false);
+				if (seq === seqRef.current) setLoading(false);
 			}
 		},
 		[],

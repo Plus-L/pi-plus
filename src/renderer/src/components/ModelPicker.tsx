@@ -3,7 +3,6 @@ import {
 	IconX,
 	IconSearch,
 	IconBrain,
-	IconPlus,
 	IconCheck,
 } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -226,7 +225,7 @@ function ModelPickerDialog({
 					)}
 				</div>
 
-				{/* Footer: thinking level (effort) + add provider */}
+				{/* Footer: thinking level (effort) */}
 				<div className="border-t border-ink-700 p-3">
 					<div className="flex items-center justify-between gap-3">
 						<div className="flex items-center gap-2">
@@ -242,9 +241,6 @@ function ModelPickerDialog({
 								ariaLabel="Thinking effort"
 							/>
 						</div>
-						<button className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-ink-500 transition-colors hover:bg-ink-700 hover:text-ink-200">
-							<IconPlus size={12} /> Add provider
-						</button>
 					</div>
 					<div className="mt-1.5 pl-5 text-[11px] text-ink-600">
 						{THINKING_DESC[thinkingLevel] ?? ""}

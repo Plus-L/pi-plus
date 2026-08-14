@@ -21,7 +21,7 @@ import {
 	resolveSpawnCwd,
 } from "../src/main/sessionStore.ts";
 
-function run() {
+async function run() {
 	// Build a fake sessions root: <root>/sessions/--proj-x--/a.jsonl
 	const tmp = mkdtempSync(join(tmpdir(), "piplus-delete-"));
 	const root = join(tmp, "sessions");
@@ -71,11 +71,11 @@ function run() {
 	console.log(" ✓ safety invariant: any cwd maps inside sessionsRoot");
 
 	// 2. deleteSessionFile removes only the file, and refuses outside paths.
-	assert.equal(deleteSessionFile(session, root).ok, true);
+	assert.equal((await deleteSessionFile(session, root)).ok, true);
 	assert.equal(existsSync(session), false, "session file removed");
 	const external = join(tmp, "outside.jsonl");
 	writeFileSync(external, "{}");
-	const refused = deleteSessionFile(external, root);
+	const refused = await deleteSessionFile(external, root);
 	assert.equal(refused.ok, false, "external delete refused");
 	assert.equal(existsSync(external), true, "external file untouched");
 	console.log("✓ deleteSessionFile: removes file, refuses outside root");
@@ -83,17 +83,17 @@ function run() {
 	// 3. deleteProjectDir removes the whole dir for any cwd (its encoding keeps
 	// it inside root for every input, verified in 1b). Remove an existing one.
 	writeFileSync(session, "{}");
-	assert.equal(deleteProjectDir("C:/My Project/sub", root).ok, true);
+	assert.equal((await deleteProjectDir("C:/My Project/sub", root)).ok, true);
 	assert.equal(existsSync(proj), false, "target project removed");
 	// Deleting a dir that doesn't exist is a harmless no-op success.
-	assert.equal(deleteProjectDir("C:/never/created", root).ok, true);
+	assert.equal((await deleteProjectDir("C:/never/created", root)).ok, true);
 	console.log("✓ deleteProjectDir: removes dir, no-op for missing project");
 
 	// 4. Deleting the real cwd's dir leaves unrelated projects intact.
 	const other = join(root, "--C-other--");
 	mkdirSync(other);
 	writeFileSync(join(other, "x.jsonl"), "");
-	deleteProjectDir("C:/My Project/sub", root);
+	await deleteProjectDir("C:/My Project/sub", root);
 	assert.equal(existsSync(proj), false, "target project removed");
 	assert.equal(existsSync(other), true, "sibling project untouched");
 	console.log("✓ isolation: sibling projects untouched");
@@ -122,5 +122,5 @@ function run() {
 	rmSync(tmp, { recursive: true, force: true });
 }
 
-run();
+await run();
 console.log("✓ all session-delete guards correct");

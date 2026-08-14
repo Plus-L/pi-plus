@@ -1,7 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
+import { open, readdir, stat } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { RpcClient, SessionManager } from "@earendil-works/pi-coding-agent";
 import {
@@ -47,6 +48,8 @@ let activeCwd: string | null = null;
 interface EngineHandle {
 	client: RpcClient;
 	cwd: string;
+	/** Releases the event relay — RpcClient.stop() does NOT clear listeners. */
+	unsubscribe: () => void;
 }
 const engines = new Map<string, EngineHandle>();
 
@@ -106,9 +109,12 @@ function createWindow(): void {
 
 /** Forward one engine's session events to the renderer, tagged with its tab
  *  id so the renderer routes each to the owning tab (enables parallel runs:
- *  tab A can generate while the user views tab B). */
-function relayEvents(tabId: string, c: RpcClient): void {
-	c.onEvent((event) => {
+ *  tab A can generate while the user views tab B). Returns an unsubscribe so
+ *  the caller can release the listener when the engine is stopped/replaced —
+ *  RpcClient.stop() does not clear event listeners, so without this every
+ *  reload / tab close would leak the relay closure. */
+function relayEvents(tabId: string, c: RpcClient): () => void {
+	return c.onEvent((event) => {
 		if (!mainWindow || mainWindow.isDestroyed()) return;
 		mainWindow.webContents.send("pi:event", { tabId, event });
 	});
@@ -134,11 +140,28 @@ function applyCwd(cwd: string): void {
 /** Spawn (or re-spawn) an independent engine for one tab in `cwd` and make it
  *  the active engine. Each tab owns its own pi process; switching tabs swaps
  *  the active pointer instead of restarting anything. */
+/** Serialize spawns per tab: two concurrent pi:start for the same tab would
+ *  otherwise orphan whichever engine finishes last (the earlier one keeps
+ *  running but is dropped from the registry). The latest request wins — a
+ *  failed first attempt does not block the retry. */
+const startingEngines = new Map<string, Promise<void>>();
+
 async function startAgent(tabId: string, cwd: string): Promise<void> {
+	const inflight = startingEngines.get(tabId);
+	if (inflight) await inflight.catch(() => undefined);
+	const p = doStartAgent(tabId, cwd).finally(() => {
+		startingEngines.delete(tabId);
+	});
+	startingEngines.set(tabId, p);
+	return p;
+}
+
+async function doStartAgent(tabId: string, cwd: string): Promise<void> {
 	// Drop any previous engine for this tab (project re-point / re-spawn).
 	const prev = engines.get(tabId);
 	if (prev) {
 		engines.delete(tabId);
+		prev.unsubscribe();
 		await prev.client.stop().catch(() => undefined);
 	}
 	// spawn() throws ENOENT on a stale cwd even when the `node` binary resolves
@@ -150,8 +173,8 @@ async function startAgent(tabId: string, cwd: string): Promise<void> {
 	);
 	const c = new RpcClient({ cwd: validCwd, cliPath: resolveCliPath() });
 	await c.start();
-	relayEvents(tabId, c);
-	engines.set(tabId, { client: c, cwd: validCwd });
+	const unsubscribe = relayEvents(tabId, c);
+	engines.set(tabId, { client: c, cwd: validCwd, unsubscribe });
 	activeTabId = tabId;
 	client = c;
 	applyCwd(validCwd);
@@ -173,6 +196,7 @@ async function stopEngine(tabId: string): Promise<void> {
 	const h = engines.get(tabId);
 	if (!h) return;
 	engines.delete(tabId);
+	h.unsubscribe();
 	await h.client.stop().catch(() => undefined);
 	if (activeTabId === tabId) {
 		activeTabId = null;
@@ -181,11 +205,32 @@ async function stopEngine(tabId: string): Promise<void> {
 }
 
 function teardown(): void {
-	for (const [, h] of engines) void h.client.stop().catch(() => undefined);
+	for (const [, h] of engines) {
+		h.unsubscribe();
+		void h.client.stop().catch(() => undefined);
+	}
 	engines.clear();
 	client = null;
 	activeTabId = null;
 	killTerminal();
+}
+
+/** First non-empty line of a JSONL file. Bounded read (8 KiB) so a huge
+ *  session never blocks main just to fetch its header name. */
+async function readFirstLine(p: string): Promise<string | null> {
+	let handle: Awaited<ReturnType<typeof open>> | null = null;
+	try {
+		handle = await open(p, "r");
+		const buf = Buffer.alloc(8192);
+		const { bytesRead } = await handle.read(buf, 0, buf.length, 0);
+		const nl = buf.indexOf(0x0a);
+		const line = buf.toString("utf8", 0, nl >= 0 ? nl : bytesRead).trim();
+		return line || null;
+	} catch {
+		return null;
+	} finally {
+		await handle?.close().catch(() => undefined);
+	}
 }
 
 /** List historical sessions for the current project. Sessions live as
@@ -197,30 +242,36 @@ async function listSessions(): Promise<
 > {
 	const dir = await sessionDirOf(client);
 	if (!dir) return [];
-	let files: string[];
+	let names: string[];
 	try {
-		files = readdirSync(dir).filter((f) => f.endsWith(".jsonl"));
+		const dirents = await readdir(dir, { withFileTypes: true });
+		names = dirents
+			.filter((d) => d.isFile() && d.name.endsWith(".jsonl"))
+			.map((d) => d.name);
 	} catch {
 		return [];
 	}
-	return files
-		.map((f) => {
-			const path = join(dir, f);
-			let name = basename(f, ".jsonl");
-			try {
-				const stat = statSync(path);
-				const firstLine = readFileSync(path, "utf8")
-					.split("\n")
-					.find((l) => l.trim());
-				if (firstLine) {
+	const out: Array<{ path: string; name: string; updatedAt: number }> = [];
+	for (const f of names) {
+		const path = join(dir, f);
+		let name = basename(f, ".jsonl");
+		try {
+			const st = await stat(path);
+			const firstLine = await readFirstLine(path);
+			if (firstLine) {
+				try {
 					const parsed = JSON.parse(firstLine) as { name?: string };
 					if (parsed.name) name = parsed.name;
+				} catch {
+					/* header not JSON — keep filename */
 				}
-				return { path, name, updatedAt: stat.mtimeMs };
-			} catch {
-				return { path, name, updatedAt: 0 };
 			}
-		})
+			out.push({ path, name, updatedAt: st.mtimeMs });
+		} catch {
+			out.push({ path, name, updatedAt: 0 });
+		}
+	}
+	return out
 		.sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -468,16 +519,6 @@ app.whenReady().then(() => {
 		else mainWindow.maximize();
 	});
 	ipcMain.on("win:close", () => mainWindow?.close());
-	ipcMain.handle("pi:readFile", (_e, path: string) => {
-		try {
-			return { ok: true as const, content: readFileSync(path, "utf8") };
-		} catch (err) {
-			return {
-				ok: false as const,
-				error: err instanceof Error ? err.message : String(err),
-			};
-		}
-	});
 	ipcMain.handle("pi:getCommands", () => getCommands());
 	// Out-of-band `pi auth check` -- the full /login flow is interactive-only
 	// (not in the RPC protocol), but the read-only auth status IS reachable via
@@ -490,10 +531,16 @@ app.whenReady().then(() => {
 			return { ok: true as const, ...cached };
 		return new Promise<{ ok: boolean; status?: string; error?: string }>(
 			(res) => {
+				// process.execPath is the Electron binary — ELECTRON_RUN_AS_NODE
+				// makes it behave as plain node for the CLI subprocess.
 				execFile(
 					process.execPath,
 					[resolveCliPath(), "auth", "check", "--provider", provider, "--json"],
-					{ timeout: 15_000, maxBuffer: 1024 * 1024 },
+					{
+						timeout: 15_000,
+						maxBuffer: 1024 * 1024,
+						env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+					},
 					(err, stdout) => {
 						// pi auth check exits non-zero for "not_ready"/"invalid" statuses
 						// but still emits valid JSON — so parse stdout even on error.

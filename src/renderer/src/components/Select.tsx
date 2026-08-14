@@ -243,7 +243,7 @@ export function Select({
 											data-i={i}
 											aria-selected={isSelected}
 											title={opt.title}
-											onMouseMove={() => setActiveIndex(i)}
+											onMouseEnter={() => setActiveIndex(i)}
 											onClick={() => selectIndex(i)}
 											className={`flex cursor-pointer items-center justify-between gap-3 rounded px-2.5 py-1.5 text-left text-[12px] transition-colors ${
 												isActive ? "bg-ink-700/70" : ""

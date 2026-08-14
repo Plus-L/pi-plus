@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
 	IconArrowUp,
 	IconSquare,
@@ -68,7 +68,7 @@ interface Props {
  * (keyed per tab in App) so typing never re-renders the app shell. A leading
  * "/" opens the command palette above the surface.
  */
-export function Composer({
+function ComposerInner({
 	value,
 	onChange,
 	commands,
@@ -573,3 +573,29 @@ export function Composer({
 		</div>
 	);
 }
+
+/**
+ * Skip re-render during streaming: compare only the props the UI renders.
+ * The callbacks are recreated each App render but only read state that
+ * changes in lockstep with the compared props (or module/ref state):
+ *  - Composer is keyed per tab in App, so a tab switch remounts it with
+ *    fresh callbacks;
+ *  - `running` is compared, so when a turn settles the composer re-renders
+ *    with the current transcript before the user can send/steer;
+ *  - `value` is compared, so blur-sync / fork prefill still lands.
+ * Ignoring the rest keeps every streaming token from re-rendering the whole
+ * composer subtree (same reasoning as SessionSidebar's sidebarEqual).
+ */
+function composerEqual(prev: Props, next: Props): boolean {
+	return (
+		prev.value === next.value &&
+		prev.commands === next.commands &&
+		prev.model === next.model &&
+		prev.cwd === next.cwd &&
+		prev.recentProjects === next.recentProjects &&
+		prev.running === next.running &&
+		prev.disabled === next.disabled
+	);
+}
+
+export const Composer = memo(ComposerInner, composerEqual);
