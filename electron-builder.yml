@@ -1,0 +1,24 @@
+appId: com.plusl.pi-plus
+productName: pi-plus
+directories:
+  output: dist
+  buildResources: build
+
+# The pi engine spawns `node <cli.js>` as a real child process
+# (RpcClient), and that child resolves its whole node_modules tree from
+# disk. Files inside app.asar are invisible to an external node process,
+# so the app ships unpacked: resources/app is a plain directory tree,
+# exactly like dev. node-pty's .node binary also loads from real files.
+asar: false
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  artifactName: pi-plus-${version}-setup.${ext}
