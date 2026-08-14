@@ -54,7 +54,7 @@ out/                   # 构建产物（由 electron-vite 生成）
 ## 环境要求
 
 - Node.js ≥ 20（建议 22）
-- 本地 pi monorepo 已构建（pi-plus 依赖 `@earendil-works/pi-*` 包）
+- Windows（v0.1.0 仅提供 Windows 安装包；终端 PTY 基于 node-pty）
 
 ## 开发
 
@@ -82,15 +82,18 @@ npm run typecheck   # node + web 双端类型检查
 
 `build` 只产出 `out/`（未打包）。pi 相关包在 main 进程构建时保持 external（不打包），运行时由子进程从 `node_modules` 解析 —— 参见 `electron.vite.config.ts` 中的说明。
 
-## 打包安装（未配置）
+## 打包安装
 
-目前**尚未配置** electron-builder 或任何打包脚本，`npm run build` 不会生成可安装的分发包。要产出 Windows/macOS 安装包需要：
+```bash
+npm run dist       # electron-vite build + electron-builder → dist/pi-plus-<version>-setup.exe
+```
 
-1. 安装 electron-builder
-2. 在 `electron-builder.yml` 配置打包目标，并把 `@earendil-works/pi-*` 声明为 `extraResources` / 依赖一并打包（子进程需要它们）
-3. 新增 `build:win` / `build:mac` 脚本
+NSIS x64 助手式安装器（可选安装目录、per-user）。配置见 `electron-builder.yml`。
 
-> 这是尚未完成的部分，后续待补。需要的话我可以帮你把这步配起来。
+两点打包相关的硬约束：
+
+1. **asar 关闭**：主进程用 `RpcClient` 以 `node <cli.js>` 子进程方式 spawn pi 引擎，外部 node 进程读不到 `app.asar` 内的文件，所以应用以真实目录树分发（`resources/app`），与开发态一致。
+2. **目标机需要 Node.js**：引擎子进程用系统 PATH 里的 `node` 启动，安装后运行需目标机装有 Node.js ≥ 20。
 
 ## 设计参考
 
