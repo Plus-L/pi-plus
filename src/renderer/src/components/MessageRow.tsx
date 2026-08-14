@@ -1,7 +1,7 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { EASE_OUT } from "../motionTokens";
-import { IconGitFork } from "@tabler/icons-react";
+import { IconCheck, IconCopy, IconGitFork } from "@tabler/icons-react";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { ToolCard } from "./ToolCard";
 import { ChangedFilesCard } from "./ChangedFilesCard";
@@ -44,6 +44,29 @@ function argsPath(args: unknown): string | null {
 	return typeof path === "string" ? path : null;
 }
 
+/** Copy the turn's answer text, showing a transient check. */
+function TurnCopyButton({ text }: { text: string }): React.JSX.Element {
+	const [copied, setCopied] = useState(false);
+	return (
+		<button
+			onClick={() => {
+				void navigator.clipboard.writeText(text);
+				setCopied(true);
+				setTimeout(() => setCopied(false), 1500);
+			}}
+			className="flex h-6 w-6 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-ink-700/60 hover:text-ink-200"
+			title="Copy message"
+			aria-label="Copy message text"
+		>
+			{copied ? (
+				<IconCheck size={12} className="text-accent-400" />
+			) : (
+				<IconCopy size={12} />
+			)}
+		</button>
+	);
+}
+
 export function MessageRow({
 	group,
 	onOpenDiff,
@@ -63,7 +86,7 @@ export function MessageRow({
 		return (
 				<motion.div className="mb-6 flex justify-end" {...enter}>
 					<div className="max-w-[85%] rounded-lg border border-ink-700/50 bg-ink-800/70 px-4 py-2.5">
-						<p className="text-[13px] leading-relaxed text-ink-100">
+						<p className="text-[13px] leading-relaxed whitespace-pre-wrap text-ink-100 break-words">
 							{message.text}
 						</p>
 					</div>
@@ -72,63 +95,38 @@ export function MessageRow({
 	}
 
 	const changedFiles = changedFilesOf(group);
+	// Precise fork requires canForkBlock (settled + stamped) and a wired
+	// onFork; unstamped/pending turns fall back to the ForkPicker.
+	const forkable = onFork !== undefined && canForkBlock(message);
+	const showActions = forkable || message.text !== "";
 
 	return (
-		<motion.div className="mb-6" {...enter}>
-			{/* thinking — collapsible, separate from the answer; indented to the
-			    answer column (ml-8) so the whole turn shares one left edge */}
+		<motion.div className="group/turn mb-6" {...enter}>
+			{/* thinking — collapsible, above the answer; the whole turn shares
+			    one left edge */}
 			{message.thinking.trim() !== "" && (
-				<div className="mb-2 ml-8">
+				<div className="mb-2">
 					<ThinkingBlock text={message.thinking} active={message.streaming} />
 				</div>
 			)}
 
-			{/* assistant answer — quiet role marker + flowing reply */}
+			{/* assistant answer — flowing reply, no role marker */}
 			{message.text && (
-				<div className="group/turn mb-2 flex gap-3">
-					{/* fork action — hover-revealed on the row, before the role
-					    marker. Precise: forks directly FROM this message via its
-					    persisted entryId. Only rendered when the block passes
-					    canForkBlock (settled + stamped) and onFork is wired;
-					    unstamped/pending turns fall back to the ForkPicker. */}
-					{onFork && canForkBlock(message) && (
-						<button
-							onClick={() => onFork(message.entryId!)}
-							className="mt-0.5 h-5 w-5 shrink-0 rounded-md border border-ink-700/60 bg-ink-800/60 text-ink-500 opacity-0 transition-all duration-150 hover:border-accent-500/50 hover:text-accent-300 focus-visible:opacity-100 group-hover/turn:opacity-100"
-							title="Fork the conversation from this message"
-							aria-label="Fork from this message"
-						>
-							<IconGitFork size={12} className="mx-auto" />
-						</button>
+				<div className="mb-2">
+					{message.streaming ? (
+						<p className="text-[13px] leading-[1.7] text-ink-300">
+							{message.text}
+							<span className="ml-0.5 inline-block h-3.5 w-[2px] animate-pulse bg-accent-400 align-middle" />
+						</p>
+					) : (
+						<Markdown text={message.text} />
 					)}
-					{/* role marker: the pixel π+ mark (mark.svg) on a dark chip, anchors each turn.
-					    Border picks up the accent while the turn streams so the live turn reads. */}
-					<div
-						className={`mt-0.5 flex h-5 w-5 shrink-0 select-none items-center justify-center rounded-md border bg-ink-800/60 transition-colors ${
-							message.streaming
-								? "border-accent-500/50"
-								: "border-ink-700/60"
-						}`}
-						aria-hidden
-					>
-						<img src="/mark.svg" alt="" className="h-4 w-4" />
-					</div>
-					<div className="min-w-0 flex-1">
-						{message.streaming ? (
-							<p className="text-[13px] leading-[1.7] text-ink-300">
-								{message.text}
-								<span className="ml-0.5 inline-block h-3.5 w-[2px] animate-pulse bg-accent-400 align-middle" />
-							</p>
-						) : (
-							<Markdown text={message.text} />
-						)}
-					</div>
 				</div>
 			)}
 
-			{/* working: tool calls + changed files — nested under the answer */}
+			{/* working: tool calls + changed files — below the answer */}
 			{(tools.length > 0 || changedFiles.length > 0) && (
-				<div className="ml-8">
+				<div>
 					{tools.map((t, i) => (
 						<ToolCard
 							key={t.toolCallId ?? `${t.toolName}-${i}`}
@@ -139,6 +137,25 @@ export function MessageRow({
 					{changedFiles.length > 0 && (
 						<ChangedFilesCard files={changedFiles} onOpen={onOpenDiff} />
 					)}
+				</div>
+			)}
+
+			{/* turn actions — hover-revealed at the bottom of the turn: precise
+			    fork directly FROM this message via its persisted entryId, and
+			    copy the answer text. */}
+			{showActions && (
+				<div className="mt-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/turn:opacity-100 focus-within:opacity-100">
+					{forkable && (
+						<button
+							onClick={() => onFork?.(message.entryId!)}
+							className="flex h-6 w-6 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-ink-700/60 hover:text-accent-300"
+							title="Fork the conversation from this message"
+							aria-label="Fork from this message"
+						>
+							<IconGitFork size={12} />
+						</button>
+					)}
+					{message.text !== "" && <TurnCopyButton text={message.text} />}
 				</div>
 			)}
 		</motion.div>

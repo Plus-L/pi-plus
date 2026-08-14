@@ -194,3 +194,4 @@ Self-audit checklist (run AFTER finishing, before claiming done):
 
 t3code - D:\WorkSpace\Project\AI\t3code
 hermes - D:\WorkSpace\Project\python\hermes-agent
+deepseek-harness - D:\WorkSpace\Project\AI\my\deepseek-harness
